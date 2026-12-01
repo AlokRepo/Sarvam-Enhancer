@@ -1,0 +1,269 @@
+/**
+ * End-to-end load test for the unpacked MV3 extension.
+ *
+ * 1. Chrome is started with `--enable-unsafe-extension-debugging` and asked to
+ *    load THIS directory via CDP `Extensions.loadUnpacked` — exactly what
+ *    "Load unpacked" does, so it catches the classic breakages (reserved
+ *    `_`-prefixed entries, bad manifest, missing files).
+ * 2. A second copy whose only change is `matches` is loaded and pointed at a
+ *    localhost fixture built from the captured Indus markup, so the behaviour
+ *    can be observed: content script, generated stylesheet, token remap,
+ *    picker, shortcut, and settings surviving a reload.
+ *
+ * The public origin itself cannot be used here: a fresh Chrome profile is
+ * challenged by Cloudflare and has no Indus session.
+ *
+ *   node tools/e2e.mjs
+ */
+import { spawn } from 'node:child_process';
+import { createServer } from 'node:http';
+import { readFileSync, writeFileSync, cpSync, rmSync, mkdirSync } from 'node:fs';
+import { join, extname } from 'node:path';
+
+const ROOT = 'F:\\Sarvam Env\\sarvam Enhancer';
+const CHROME = 'C:\\Program Files\\Google\\Chrome\\Application\\chrome.exe';
+const TMP = process.env.TEMP || 'C:\\Users\\alok8\\AppData\\Local\\Temp';
+const EXT = join(TMP, 'sve-e2e-ext');
+const PROFILE = join(TMP, 'sve-e2e-profile');
+const SHOTS = join(ROOT, 'docs', 'screenshots');
+const PORT = 8099;
+const DEBUG_PORT = 9334;
+const ORIGIN = `http://127.0.0.1:${PORT}`;
+
+const sleep = ms => new Promise(r => setTimeout(r, ms));
+
+/* ---------- temp copy: only `matches` differs ---------- */
+
+rmSync(PROFILE, { recursive: true, force: true });
+mkdirSync(PROFILE, { recursive: true });
+
+/* SVE_EXT_DIR lets a caller supply a pre-built copy (e.g. a deliberately
+ * sabotaged one) instead of regenerating from ROOT — used to prove the
+ * assertions actually fail when the remap is wrong. */
+if (process.env.SVE_EXT_DIR) {
+  rmSync(EXT, { recursive: true, force: true });
+  mkdirSync(EXT, { recursive: true });
+  cpSync(process.env.SVE_EXT_DIR, EXT, { recursive: true });
+} else {
+  rmSync(EXT, { recursive: true, force: true });
+  mkdirSync(EXT, { recursive: true });
+  cpSync(join(ROOT, 'src'), join(EXT, 'src'), { recursive: true });
+  cpSync(join(ROOT, 'icons'), join(EXT, 'icons'), { recursive: true });
+  const manifest = JSON.parse(readFileSync(join(ROOT, 'manifest.json'), 'utf8'));
+  manifest.content_scripts[0].matches = [`${ORIGIN}/*`];
+  manifest.host_permissions = [`${ORIGIN}/*`];
+  writeFileSync(join(EXT, 'manifest.json'), JSON.stringify(manifest, null, 2));
+}
+mkdirSync(SHOTS, { recursive: true });
+
+/* ---------- fixture server ---------- */
+
+const MIME = { '.html': 'text/html', '.css': 'text/css', '.js': 'text/javascript', '.png': 'image/png' };
+const server = createServer((req, res) => {
+  const url = (req.url || '/').split('?')[0];
+  if (url === '/' || url === '/index.html') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(readFileSync(join(ROOT, 'test', 'fixtures', 'fixture.html')));
+    return;
+  }
+  const m = url.match(/^\/(src|icons)\/(.+)$/);
+  if (m) {
+    try {
+      const body = readFileSync(join(ROOT, m[1], m[2]));
+      res.writeHead(200, { 'content-type': MIME[extname(url)] || 'application/octet-stream' });
+      res.end(body);
+      return;
+    } catch { /* fall through */ }
+  }
+  res.writeHead(404).end('nope');
+});
+await new Promise(r => server.listen(PORT, '127.0.0.1', r));
+
+/* ---------- chrome + CDP ---------- */
+
+const chrome = spawn(CHROME, [
+  '--headless=new',
+  `--user-data-dir=${PROFILE}`,
+  '--enable-unsafe-extension-debugging',
+  `--remote-debugging-port=${DEBUG_PORT}`,
+  '--no-first-run',
+  '--no-default-browser-check',
+  '--disable-background-networking',
+  '--window-size=1280,900',
+  'about:blank',
+], { stdio: ['ignore', 'pipe', 'pipe'] });
+
+let chromeErr = '';
+chrome.stderr.on('data', d => { chromeErr += d.toString(); });
+
+let msgId = 0;
+function rpc(ws, method, params = {}) {
+  const id = ++msgId;
+  return new Promise((resolve, reject) => {
+    const onMessage = ev => {
+      let msg;
+      try { msg = JSON.parse(ev.data); } catch { return; }
+      if (msg.id !== id) return;
+      ws.removeEventListener('message', onMessage);
+      msg.error ? reject(new Error(`${method}: ${msg.error.message}`)) : resolve(msg.result);
+    };
+    ws.addEventListener('message', onMessage);
+    ws.send(JSON.stringify({ id, method, params }));
+  });
+}
+
+const connect = url => new Promise((resolve, reject) => {
+  const ws = new WebSocket(url);
+  ws.addEventListener('open', () => resolve(ws), { once: true });
+  ws.addEventListener('error', reject, { once: true });
+});
+
+const evalJson = async (ws, expression) => {
+  const { result } = await rpc(ws, 'Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
+  if (!result || result.type === 'undefined') return null;
+  try { return JSON.parse(result.value); } catch { return null; }
+};
+
+const STATE = `JSON.stringify((() => {
+  const toHex = h => { const m = String(h).match(/\\d+/g); return m ? '#' + m.slice(0,3).map(v => Number(v).toString(16).padStart(2,'0')).join('') : h; };
+  const pre = document.querySelector('pre');
+  const body = document.querySelector('[data-streamdown="code-block-body"]');
+  const tokens = pre ? [...new Set([...pre.querySelectorAll('span[style*="--sdm-c"]')].map(s => toHex(getComputedStyle(s).color)))] : [];
+  const lum = h => { const v = [1,3,5].map(i => parseInt(h.slice(i,i+2),16)/255).map(c => c <= 0.03928 ? c/12.92 : Math.pow((c+0.055)/1.055,2.4)); return 0.2126*v[0]+0.7152*v[1]+0.0722*v[2]; };
+  const ratio = (a,b) => { const x = lum(a), y = lum(b); return +(((Math.max(x,y)+0.05)/(Math.min(x,y)+0.05)).toFixed(2)); };
+  const codeBg = body ? toHex(getComputedStyle(body).backgroundColor) : null;
+  const ts = [...document.querySelectorAll('.ts')][0];
+  const disc = [...document.querySelectorAll('.disc')][0];
+  const bgOf = el => { let n = el; while (n) { const c = getComputedStyle(n).backgroundColor; if (c && !/rgba\\\\(0, 0, 0, 0\\\\)/.test(c)) return toHex(c); n = n.parentElement; } return '#000000'; };
+  return {
+    theme: document.documentElement.getAttribute('data-sve-theme'),
+    cls: document.documentElement.className,
+    colorScheme: getComputedStyle(document.documentElement).colorScheme,
+    injectedCss: getComputedStyle(document.documentElement).getPropertyValue('--sve-bg').trim(),
+    bodyBg: toHex(getComputedStyle(document.body).backgroundColor),
+    codeBg,
+    tokens,
+    minTokenContrast: tokens.length ? Math.min(...tokens.map(t => ratio(t, codeBg))) : null,
+    timestampContrast: ts ? ratio(toHex(getComputedStyle(ts).color), bgOf(ts)) : null,
+    disclaimerContrast: disc ? ratio(toHex(getComputedStyle(disc).color), bgOf(disc)) : null,
+    fab: !!document.getElementById('sve-fab-host'),
+    panelItems: document.getElementById('sve-fab-host')?.shadowRoot?.querySelectorAll('.item').length ?? 0,
+    shadow: !!document.getElementById('sve-fab-host')?.shadowRoot
+  };
+})())`;
+
+async function waitState(ws, predicate, timeout = 15000) {
+  const started = Date.now();
+  let last = null;
+  while (Date.now() - started < timeout) {
+    last = await evalJson(ws, STATE);
+    if (last && predicate(last)) return last;
+    await sleep(250);
+  }
+  return last;
+}
+
+const results = [];
+const expect = (label, ok, detail) => {
+  results.push({ label, ok: Boolean(ok), detail });
+  console.log(`${ok ? 'PASS' : 'FAIL'}  ${label}${detail !== undefined ? '  → ' + JSON.stringify(detail) : ''}`);
+};
+
+try {
+  let version = null;
+  for (let i = 0; i < 100 && !version; i++) {
+    try {
+      const res = await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/version`);
+      if (res.ok) version = await res.json();
+    } catch { /* starting */ }
+    if (!version) await sleep(200);
+  }
+  if (!version) throw new Error('devtools never came up');
+  console.log(`Chrome ${version.Browser}\n`);
+
+  /* 1. Chrome loads the shipped directory, exactly like "Load unpacked" */
+  const browserWs = await connect(version.webSocketDebuggerUrl);
+  let shippedId = null;
+  try {
+    const loaded = await rpc(browserWs, 'Extensions.loadUnpacked', { path: ROOT });
+    shippedId = loaded?.id || null;
+  } catch (err) {
+    console.log('loadUnpacked(' + ROOT + ') failed: ' + err.message);
+  }
+  expect('Chrome accepts the shipped extension directory', Boolean(shippedId), shippedId);
+
+  /* 2. behavioural run against the fixture */
+  const copy = await rpc(browserWs, 'Extensions.loadUnpacked', { path: EXT }).catch(e => { console.log('copy load failed:', e.message); return null; });
+  expect('test copy with localhost matches loads', Boolean(copy?.id), copy?.id);
+  browserWs.close();
+
+  const target = await (await fetch(`http://127.0.0.1:${DEBUG_PORT}/json/new?about:blank`, { method: 'PUT' })).json();
+  const ws = await connect(target.webSocketDebuggerUrl);
+  await rpc(ws, 'Page.enable');
+  await rpc(ws, 'Runtime.enable');
+  await rpc(ws, 'Page.navigate', { url: ORIGIN + '/' });
+
+  const first = await waitState(ws, s => s.theme && s.fab && s.injectedCss, 20000);
+  console.log('\ninitial state: ' + JSON.stringify(first, null, 2) + '\n');
+  expect('content script ran (data-sve-theme present)', Boolean(first?.theme), first?.theme);
+  expect('generated stylesheet applied (--sve-bg resolved)', /^#[0-9a-f]{6}$/i.test(first?.injectedCss || ''), first?.injectedCss);
+  expect('floating picker mounted in a shadow root', Boolean(first?.fab && first?.shadow));
+  expect('theme catalogue rendered in picker', (first?.panelItems || 0) >= 10, first?.panelItems);
+  expect('app surface painted by the theme', first?.bodyBg && first.bodyBg !== '#f5f5f5', first?.bodyBg);
+  expect('code surface restyled', first?.codeBg && first.codeBg !== '#f5f5f5', first?.codeBg);
+  expect('shiki tokens remapped away from inline light palette', (first?.tokens || []).length > 0 && !first.tokens.includes('#d73a49'), first?.tokens);
+  /* GitHub-Light token -> distinguishability check. Indus emits nine token colours;
+   * if two of them land on the same rendered colour the syntax loses meaning
+   * (this caught variable names and YAML keys collapsing onto constants/strings). */
+  const roles = await evalJson(ws, `( () => {
+    const toHex = s => { const m = String(s).match(/\\d+/g); return m ? '#' + m.slice(0,3).map(v => Number(v).toString(16).padStart(2,'0')).join('') : s; };
+    const remap = {};
+    document.querySelectorAll('pre span[style*="--sdm-c"]').forEach(s => {
+      const m = (s.getAttribute('style') || '').match(/--sdm-c:\\s*(#[0-9a-fA-F]{3,8})/);
+      if (m) remap[m[1].toLowerCase()] = toHex(getComputedStyle(s).color);
+    });
+    const values = Object.values(remap);
+    const collisions = Object.entries(remap).filter(([, v]) => values.filter(x => x === v).length > 1)
+                                     .map(([k, v]) => k + '->' + v);
+    return JSON.stringify({ count: Object.keys(remap).length, collisions, distinct: values.length });
+  })()`);
+  expect('all nine shiki token roles stay distinguishable', Boolean(roles && roles.collisions && roles.collisions.length === 0), roles);
+  expect('code token contrast >= 4.5', (first?.minTokenContrast || 0) >= 4.5, first?.minTokenContrast);
+  expect('timestamp contrast >= 4.5', (first?.timestampContrast || 0) >= 4.5, first?.timestampContrast);
+  expect('disclaimer contrast >= 4.5', (first?.disclaimerContrast || 0) >= 4.5, first?.disclaimerContrast);
+
+  const shot1 = await rpc(ws, 'Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(SHOTS, 'e2e-loaded.png'), Buffer.from(shot1.data, 'base64'));
+
+  /* 3. Alt+Shift+D flips the theme through the real key handler */
+  await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'D', code: 'KeyD', windowsVirtualKeyCode: 68, nativeVirtualKeyCode: 68, modifiers: 1 | 8 });
+  await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'D', code: 'KeyD', windowsVirtualKeyCode: 68, nativeVirtualKeyCode: 68, modifiers: 1 | 8 });
+  const flipped = await waitState(ws, s => s.theme && s.theme !== first?.theme, 6000);
+  expect('Alt+Shift+D switched theme', Boolean(flipped?.theme && flipped.theme !== first?.theme), `${first?.theme} → ${flipped?.theme}`);
+
+  /* 4. the choice survives a full reload (chrome.storage.sync + local cache) */
+  await rpc(ws, 'Page.reload', { ignoreCache: true });
+  const reloaded = await waitState(ws, s => s.theme === flipped?.theme && s.fab, 20000);
+  expect('theme persisted across reload', reloaded?.theme === flipped?.theme, reloaded?.theme);
+  expect('picker re-mounted after reload', Boolean(reloaded?.fab));
+
+  const shot2 = await rpc(ws, 'Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(SHOTS, 'e2e-after-reload.png'), Buffer.from(shot2.data, 'base64'));
+
+  const failed = results.filter(r => !r.ok);
+  console.log(`\n${results.length - failed.length}/${results.length} checks passed.`);
+  if (failed.length) {
+    console.log('chrome stderr tail:\n' + chromeErr.split('\n').slice(-12).join('\n'));
+    process.exitCode = 1;
+  } else {
+    console.log('E2E PASS — Chrome loads the shipped extension and it themes the page.');
+  }
+  ws.close();
+} catch (err) {
+  console.error('E2E error:', err.message);
+  if (chromeErr) console.error(chromeErr.split('\n').slice(-15).join('\n'));
+  process.exitCode = 1;
+} finally {
+  chrome.kill();
+  server.close();
+}

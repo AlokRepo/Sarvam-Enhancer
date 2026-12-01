@@ -1,0 +1,53 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <title>Sarvam Indus Enhancer</title>
+  <link rel="stylesheet" href="popup.css">
+</head>
+<body>
+  <header>
+    <div class="brand">
+      <img class="logo" src="../icons/icon48.png" alt="" width="30" height="30">
+      <div>
+        <h1>Sarvam Indus Enhancer</h1>
+        <p id="sub">Themes &amp; code readability</p>
+      </div>
+    </div>
+    <button id="open" class="ghost" type="button" title="Open Indus">Open&nbsp;↗</button>
+  </header>
+
+  <section>
+    <div class="section-head"><h2>Theme</h2><span id="themeName" class="muted"></span></div>
+    <div id="themes" class="grid" role="radiogroup" aria-label="Theme"></div>
+  </section>
+
+  <section>
+    <h2>Code</h2>
+    <div class="row">
+      <label for="size">Font size</label>
+      <output id="sizeOut">13px</output>
+    </div>
+    <input id="size" type="range" min="11" max="18" step="1" value="13">
+
+    <label class="toggle">
+      <span>Soft-wrap long lines</span>
+      <input id="wrap" type="checkbox">
+      <i class="track" aria-hidden="true"></i>
+    </label>
+
+    <label class="toggle">
+      <span>Floating theme button</span>
+      <input id="fab" type="checkbox">
+      <i class="track" aria-hidden="true"></i>
+    </label>
+  </section>
+
+  <footer>
+    <p class="hint">Applies instantly to open Indus tabs.<br><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> toggles light / dark.</p>
+  </footer>
+
+  <script src="themes.js"></script>
+  <script src="popup.js"></script>
+</body>
+</html>

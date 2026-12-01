@@ -1,0 +1,14 @@
+{
+  "name": "sarvam-indus-enhancer",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Chrome MV3 extension: readable code blocks and 15 themes for Sarvam Indus.",
+  "type": "module",
+  "scripts": {
+    "build": "node scripts/build-themes.mjs",
+    "test": "node scripts/build-themes.mjs --check && node test/contrast.test.mjs && node test/manifest.test.mjs",
+    "e2e": "node tools/e2e.mjs",
+    "check": "node --check src/themes.js && node --check src/content.js && node --check src/popup.js"
+  },
+  "license": "MIT"
+}

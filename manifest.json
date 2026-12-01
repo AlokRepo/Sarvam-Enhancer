@@ -1,0 +1,33 @@
+{
+  "manifest_version": 3,
+  "name": "Sarvam Indus Enhancer",
+  "version": "0.1.0",
+  "description": "Readable code blocks and a real light/dark theme switch for Sarvam Indus (indus.sarvam.ai).",
+  "minimum_chrome_version": "111",
+  "permissions": ["storage"],
+  "host_permissions": ["https://indus.sarvam.ai/*"],
+  "icons": {
+    "16": "icons/icon16.png",
+    "32": "icons/icon32.png",
+    "48": "icons/icon48.png",
+    "128": "icons/icon128.png"
+  },
+  "action": {
+    "default_title": "Sarvam Indus Enhancer",
+    "default_popup": "src/popup.html",
+    "default_icon": {
+      "16": "icons/icon16.png",
+      "32": "icons/icon32.png",
+      "48": "icons/icon48.png",
+      "128": "icons/icon128.png"
+    }
+  },
+  "content_scripts": [
+    {
+      "matches": ["https://indus.sarvam.ai/*"],
+      "css": ["src/themes.generated.css", "src/theme.css"],
+      "js": ["src/themes.js", "src/content.js"],
+      "run_at": "document_start"
+    }
+  ]
+}

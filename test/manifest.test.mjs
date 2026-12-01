@@ -1,0 +1,81 @@
+/**
+ * Manifest + file-wiring test for the MV3 package.
+ * Guards the boring-but-fatal mistakes: missing files, wrong matches,
+ * a popup that references something that is not there.
+ */
+import { readFileSync, existsSync } from 'node:fs';
+import { fileURLToPath } from 'node:url';
+import { dirname, join } from 'node:path';
+
+const root = join(dirname(fileURLToPath(import.meta.url)), '..');
+const failures = [];
+let checks = 0;
+
+const check = (label, ok) => {
+  checks++;
+  if (!ok) failures.push(label);
+};
+
+const manifestPath = join(root, 'manifest.json');
+const raw = readFileSync(manifestPath, 'utf8');
+check('manifest.json is valid JSON', (() => { try { JSON.parse(raw); return true; } catch { return false; } })());
+
+const manifest = JSON.parse(raw);
+
+check('manifest_version is 3', manifest.manifest_version === 3);
+check('has a name and version', Boolean(manifest.name) && Boolean(manifest.version));
+check('version is dotted numeric', /^\d+(\.\d+){1,3}$/.test(manifest.version));
+check('only requests storage', JSON.stringify(manifest.permissions || []) === JSON.stringify(['storage']));
+check('host_permissions scoped to Indus', JSON.stringify(manifest.host_permissions || []) === JSON.stringify(['https://indus.sarvam.ai/*']));
+check('has an action popup', Boolean(manifest.action && manifest.action.default_popup));
+check('no background worker (nothing to run)', !manifest.background);
+check('no web_accessible_resources', !manifest.web_accessible_resources);
+
+const scripts = manifest.content_scripts || [];
+check('exactly one content script block', scripts.length === 1);
+
+const cs = scripts[0] || {};
+check('content script matches only Indus', JSON.stringify(cs.matches || []) === JSON.stringify(['https://indus.sarvam.ai/*']));
+check('content script runs at document_start', cs.run_at === 'document_start');
+check('content script is all_frames=false', !cs.all_frames);
+
+const listed = [...(cs.css || []), ...(cs.js || [])];
+check('content script lists css and js', (cs.css || []).length >= 2 && (cs.js || []).length >= 2);
+
+/* themes.generated.css must be applied before theme.css */
+const cssOrder = cs.css || [];
+check('generated theme tokens load before structural css',
+  cssOrder.indexOf('src/themes.generated.css') !== -1 &&
+  cssOrder.indexOf('src/themes.generated.css') < cssOrder.indexOf('src/theme.css'));
+check('themes.js loads before content.js',
+  (cs.js || []).indexOf('src/themes.js') === 0 && (cs.js || []).indexOf('src/content.js') > 0);
+
+for (const file of listed) {
+  check(`content script file exists: ${file}`, existsSync(join(root, file)));
+}
+
+const icons = Object.entries(manifest.icons || {});
+check('declares 16/32/48/128 icons', icons.length === 4);
+for (const [size, file] of icons) {
+  check(`icon ${size} exists: ${file}`, existsSync(join(root, file)));
+  const bytes = existsSync(join(root, file)) ? readFileSync(join(root, file)) : Buffer.alloc(0);
+  check(`icon ${size} is a PNG`, bytes.length > 8 && bytes.slice(1, 4).toString() === 'PNG');
+}
+
+/* popup wiring */
+const popupHtml = readFileSync(join(root, manifest.action.default_popup), 'utf8');
+for (const ref of [...popupHtml.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[1])) {
+  if (/^https?:/.test(ref)) continue;
+  check(`popup asset exists: ${ref}`, existsSync(join(root, dirname(manifest.action.default_popup), ref)));
+}
+
+/* the generated stylesheet is referenced exactly once */
+check('themes.generated.css is not duplicated in the manifest',
+  cssOrder.filter(f => f.endsWith('themes.generated.css')).length === 1);
+
+if (failures.length) {
+  console.log(`\n${failures.length} manifest failure(s) across ${checks} checks`);
+  for (const f of failures) console.log('  ✗ ' + f);
+  process.exit(1);
+}
+console.log(`Manifest OK — ${checks} checks passed.`);

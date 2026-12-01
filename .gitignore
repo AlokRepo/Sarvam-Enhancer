@@ -1,0 +1,18 @@
+# local mission / probe state — not part of the extension
+.opencode/
+docs/
+_probe/
+
+# generated probe helper (regenerate with the command in README)
+tools/inject-manifest-css.js
+
+# node / editor noise
+node_modules/
+npm-debug.log*
+.DS_Store
+Thumbs.db
+desktop.ini
+
+# temp
+*.tmp
+*.log

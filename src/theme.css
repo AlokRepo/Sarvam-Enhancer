@@ -1,0 +1,110 @@
+/*
+ * Sarvam Indus Enhancer — structural styles.
+ * Theme variable values are injected by content.js (see themes.js).
+ */
+
+/* ---------- app shell ---------- */
+html[data-sve-theme] body {
+  background-color: var(--sve-bg) !important;
+  color: var(--sve-text) !important;
+}
+
+html[data-sve-theme] ::selection {
+  background: var(--sve-accent);
+  color: #fff;
+}
+
+/* ---------- code block surfaces ---------- */
+html[data-sve-theme] [data-streamdown="code-block"] {
+  background: var(--sve-code-card) !important;
+  border-color: var(--sve-code-border) !important;
+}
+
+html[data-sve-theme] [data-streamdown="code-block-body"] {
+  background: var(--sve-code-bg) !important;
+  border-color: var(--sve-code-border) !important;
+}
+
+html[data-sve-theme] [data-streamdown="code-block-body"] pre {
+  background: transparent !important;
+  color: var(--sve-tok-fg) !important;
+}
+
+html[data-sve-theme] [data-streamdown="code-block-header"] {
+  color: var(--sve-tok-com) !important;
+}
+
+html[data-sve-theme] [data-streamdown="code-block"] button {
+  color: var(--sve-tok-com) !important;
+}
+
+/* ---------- Shiki token remap (GitHub-Light inline palette -> theme palette) ---------- */
+html[data-sve-theme] pre span[style*="--sdm-c: #24292e" i] {
+  --sdm-c: var(--sve-tok-fg) !important;
+  --shiki-dark: var(--sve-tok-fg) !important;
+}
+html[data-sve-theme] pre span[style*="--sdm-c: #d73a49" i] {
+  --sdm-c: var(--sve-tok-kw) !important;
+  --shiki-dark: var(--sve-tok-kw) !important;
+}
+html[data-sve-theme] pre span[style*="--sdm-c: #005cc5" i] {
+  --sdm-c: var(--sve-tok-num) !important;
+  --shiki-dark: var(--sve-tok-num) !important;
+}
+html[data-sve-theme] pre span[style*="--sdm-c: #6a737d" i] {
+  --sdm-c: var(--sve-tok-com) !important;
+  --shiki-dark: var(--sve-tok-com) !important;
+}
+html[data-sve-theme] pre span[style*="--sdm-c: #6f42c1" i] {
+  --sdm-c: var(--sve-tok-ent) !important;
+  --shiki-dark: var(--sve-tok-ent) !important;
+}
+html[data-sve-theme] pre span[style*="--sdm-c: #032f62" i] {
+  --sdm-c: var(--sve-tok-str) !important;
+  --shiki-dark: var(--sve-tok-str) !important;
+}
+/* variable / property names — orange family, must not collapse onto num or str */
+html[data-sve-theme] pre span[style*="--sdm-c: #e36209" i] {
+  --sdm-c: var(--sve-tok-var) !important;
+  --shiki-dark: var(--sve-tok-var) !important;
+}
+/* entity tag / YAML key / inserted diff line — green family */
+html[data-sve-theme] pre span[style*="--sdm-c: #22863a" i] {
+  --sdm-c: var(--sve-tok-add) !important;
+  --shiki-dark: var(--sve-tok-add) !important;
+}
+/* diff deletion / markup error — light red family */
+html[data-sve-theme] pre span[style*="--sdm-c: #b31d28" i] {
+  --sdm-c: var(--sve-tok-del) !important;
+  --shiki-dark: var(--sve-tok-del) !important;
+}
+html[data-sve-theme] pre span[style*="--sdm-c: #f6f8fa" i] {
+  --sdm-c: var(--sve-tok-fg) !important;
+  --shiki-dark: var(--sve-tok-fg) !important;
+}
+
+/* ---------- reading comfort ---------- */
+html[data-sve-theme] [data-streamdown="code-block-body"] pre {
+  font-size: var(--sve-code-size, 13px) !important;
+  line-height: 1.6 !important;
+}
+
+html[data-sve-wrap="1"] [data-streamdown="code-block-body"] {
+  overflow-x: hidden !important;
+}
+
+html[data-sve-wrap="1"] [data-streamdown="code-block-body"] pre,
+html[data-sve-wrap="1"] [data-streamdown="code-block-body"] code,
+html[data-sve-wrap="1"] [data-streamdown="code-block-body"] code span {
+  white-space: pre-wrap !important;
+  overflow-wrap: anywhere !important;
+}
+
+/* inline code */
+html[data-sve-theme] :not(pre) > code {
+  background: var(--sve-code-bg) !important;
+  color: var(--sve-tok-str) !important;
+  border: 1px solid var(--sve-code-border) !important;
+  border-radius: 4px;
+  padding: 0.1em 0.35em;
+}
