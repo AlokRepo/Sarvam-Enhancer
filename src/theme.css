@@ -186,7 +186,7 @@ html[data-sve-theme] :not(pre) > code {
   background-size: 260px 260px;
   --sve-shift: 260px;
   animation-duration: 34s;
-  opacity: .45;
+  opacity: .4;
   background-image:
     radial-gradient(1.7px 1.7px at 18px 35px,   rgba(232,241,251,.85), rgba(232,241,251,0)),
     radial-gradient(1.4px 1.4px at 63px 96px,   rgba(232,241,251,.6),  rgba(232,241,251,0)),
@@ -206,7 +206,7 @@ html[data-sve-theme] :not(pre) > code {
   background-size: 200px 200px;
   --sve-shift: 200px;
   animation-duration: 21s;
-  opacity: .7;
+  opacity: .5;
   background-image:
     radial-gradient(2.2px 2.2px at 14px 22px,  rgba(232,241,251,.9),  rgba(232,241,251,0)),
     radial-gradient(2.6px 2.6px at 52px 46px,  rgba(232,241,251,.8),  rgba(232,241,251,0)),
@@ -229,7 +229,12 @@ html[data-sve-theme] :not(pre) > code {
   background-size: 150px 150px;
   --sve-shift: 150px;
   animation-duration: 12s;
-  opacity: .95;
+  opacity: .5;
+  /* Bokeh. Real close-in snow is out of focus, and — more to the point for a
+   * theme that puts text on screen — a soft dot diffuses its light instead of
+   * punching a hard white hole in a glyph. The blur is what makes the fall
+   * read as weather outside the window rather than an overlay on the glass. */
+  filter: blur(2px);
   background-image:
     radial-gradient(3px 3px at 16px 20px,   rgba(240,247,255,.95), rgba(240,247,255,0)),
     radial-gradient(3.4px 3.4px at 58px 42px, rgba(240,247,255,.9), rgba(240,247,255,0)),
@@ -275,6 +280,25 @@ html[data-sve-theme="winter-special"] body {
   background-attachment: fixed;
 }
 
+/* ---------- ice accent, where it can actually be seen ----------
+ * The palette declares an ice-cyan accent, but it only reached selection
+ * states, so in practice the UI rendered as monochrome navy. These are the
+ * places a user looks at dozens of times a session: the focus ring (an
+ * accessibility win in its own right — the app shipped a near-invisible one)
+ * and the current nav item. */
+html[data-sve-theme="winter-special"] :focus-visible {
+  outline: 1.5px solid var(--sve-accent) !important;
+  outline-offset: 2px !important;
+}
+html[data-sve-theme="winter-special"] [aria-current],
+html[data-sve-theme="winter-special"] [data-active] {
+  color: var(--sve-accent) !important;
+}
+html[data-sve-theme="winter-special"] [aria-current] svg,
+html[data-sve-theme="winter-special"] [data-active] svg {
+  color: var(--sve-accent);
+}
+
 /* ---------- ice rims: light catching the top edge of a pane ---------- */
 html[data-sve-theme="winter-special"] [data-streamdown="code-block"] {
   box-shadow:
@@ -289,4 +313,21 @@ html[data-sve-theme="winter-special"] [data-streamdown="code-block-body"] {
   background-image:
     linear-gradient(180deg, rgba(232,241,251,.06), rgba(232,241,251,0) 70px),
     radial-gradient(140% 40% at 50% 0%, rgba(125,211,252,.07), rgba(125,211,252,0) 70%) !important;
+}
+
+/* ---------- composer: the flattest element in the palette ----------
+ * Gradients rather than backdrop-filter on purpose — one backdrop layer per
+ * visible pane is the cost that turns a long chat's scroll into jank, and a
+ * chat is nothing but panes. */
+html[data-sve-theme="winter-special"] [contenteditable="true"],
+html[data-sve-theme="winter-special"] textarea,
+html[data-sve-theme="winter-special"] form {
+  background-image: linear-gradient(180deg, rgba(125,211,252,.07), rgba(125,211,252,0)) !important;
+  border-color: rgba(125,211,252,.22) !important;
+}
+/* send / submit: an ice rim rather than the app's flat fill */
+html[data-sve-theme="winter-special"] button[type="submit"],
+html[data-sve-theme="winter-special"] [data-testid="send-button"] {
+  background-image: linear-gradient(180deg, rgba(125,211,252,.22), rgba(125,211,252,.06)) !important;
+  border-color: rgba(125,211,252,.35) !important;
 }
