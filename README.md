@@ -218,7 +218,7 @@ Append one object to `THEMES` in `src/themes.js`:
           muted:'#a6adc8', subtle:'#9399b2', border:'#45475a',
           accent:'#cba6f7', accentText:'#11111b', danger:'#f38ba8',
           success:'#a6e3a1', warning:'#f9e2af' },
-  code: { bg:'#181825', card:'#1e1e2e', border:', '#cdd6f4',
+  code: { bg:'#181825', card:'#1e1e2e', border:'#45475a',
           kw:'#cba6f7', num:'#fab387', str:'#a6e3a1',
           com:'#9399b2', ent:'#89b4fa' }
 }
