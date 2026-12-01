@@ -16,6 +16,12 @@ npm-debug.log*
 Thumbs.db
 desktop.ini
 
+# throwaway README preview helpers and their output (NOT Chrome-safe: a top-level
+# `_`-prefixed file makes "Load unpacked" fail)
+_readme-preview.html
+tools/render-readme.mjs
+tools/check-readme.mjs
+
 # temp
 *.tmp
 *.log

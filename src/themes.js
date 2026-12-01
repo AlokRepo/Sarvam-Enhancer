@@ -86,6 +86,15 @@
       id: 'everforest', name: 'Everforest', kind: 'dark',
       ui: { bg: '#2d353b', surface: '#232a2e', card: '#343f44', text: '#d3c6aa', muted: '#9da9a0', subtle: '#8b9690', border: '#475258', accent: '#a7c080', accentText: '#232a2e', danger: '#e67e80', success: '#a7c080', warning: '#dbbc7f' },
       code: { bg: '#232a2e', card: '#2d353b', border: '#475258', fg: '#d3c6aa', kw: '#e67e80', num: '#d699b6', str: '#a7c080', com: '#8f9d94', ent: '#7fbbb3' }
+    },
+    {
+      /* Winter Special — a frost-night palette for the season.
+       * Deep midnight blues for the surfaces, ice cyan for the accent (frozen
+       * water), mint/aurora green for strings, and a warm lantern amber for
+       * variables so the cold palette still has one warm signal colour. */
+      id: 'winter-special', name: 'Winter Special ❄', kind: 'dark',
+      ui: { bg: '#0d1b2a', surface: '#0b1626', card: '#152438', text: '#e8f1fb', muted: '#a7bcd4', subtle: '#8ba3bf', border: '#27374f', accent: '#7dd3fc', accentText: '#081018', danger: '#fb7185', success: '#86efac', warning: '#fcd34d' },
+      code: { bg: '#0a1420', card: '#111d2b', border: '#27374f', fg: '#e8f1fb', kw: '#a5b4fc', num: '#7dd3fc', str: '#86efac', com: '#94a8c2', ent: '#c4b5fd' }
     }
   ];
 
@@ -115,7 +124,8 @@
     'github-light': { var: '#953800', add: '#116329', del: '#82071e' },
     'github-dark': { var: '#ffa657', add: '#7ee787', del: '#ffa198' },
     'kanagawa': { var: '#dca561', add: '#98bb6c', del: '#e46876' },
-    'everforest': { var: '#dbbc7f', add: '#a7c080', del: '#e67e80' }
+    'everforest': { var: '#dbbc7f', add: '#a7c080', del: '#e67e80' },
+    'winter-special': { var: '#fbbf24', add: '#a3e635', del: '#fb7185' }
   };
 
   /* ---------- colour helpers ---------- */

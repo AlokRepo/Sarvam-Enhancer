@@ -4,7 +4,7 @@ Sarvam Indus renders code with a single light theme while painting the code bloc
 near-black, so in dark mode keywords come out dark red and ordinary code text sits at
 **1.28:1** — effectively invisible. The app ships no appearance setting of any kind.
 
-This extension fixes the code colours and adds 15 themes plus a light/dark system switch,
+This extension fixes the code colours and adds 16 themes plus a light/dark system switch,
 applied to the whole UI — chat, sidebar, composer, buttons and code — by overriding the
 app's own design tokens.
 
@@ -53,6 +53,7 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
 | **Tokyo Night** | dark | **Everforest** | dark |
 | **Nord** | dark | **Gruvbox Dark** | dark |
 | **Rosé Pine Moon** | dark | **Solarized Light** | light |
+| **Winter Special** ❄ | dark | | |
 
 **Auto (System)** tracks your OS light/dark setting live, including changes while Indus is
 open. Each other theme declares six code colours; `demo/demo.html` previews any of them
@@ -145,7 +146,7 @@ then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
 The build and tests that back this:
 
 ```powershell
-npm test        # 665 contrast/CSS assertions + 34 manifest-wiring checks + stale-CSS guard
+npm test        # 709 contrast/CSS assertions + 34 manifest-wiring checks + stale-CSS guard
 npm run e2e     # loads the unpacked extension in a real Chrome via CDP
 npm run check
 ```
@@ -169,7 +170,7 @@ src/theme.css              structural overrides: code surfaces, Shiki remap, wra
 src/content.js             theme lock, storage sync, runtime contrast fallback, picker
 src/popup.html|css|js      toolbar UI
 scripts/build-themes.mjs
-test/contrast.test.mjs     665 assertions
+test/contrast.test.mjs     709 assertions
 test/manifest.test.mjs     34 wiring checks
 tools/e2e.mjs              Chrome CDP load test
 tools/build-icons.ps1      regenerates icons/ from artwork
@@ -242,7 +243,7 @@ npm test         # checks contrast
 
 | Check | Command | What it catches |
 |---|---|---|
-| Unit tests | `npm test` | 665+ contrast & manifest checks |
+| Unit tests | `npm test` | 709+ contrast & manifest checks |
 | E2E test | `npm run e2e` | Chrome actually loads the extension |
 | Build | `npm run build` | `themes.generated.css` stays fresh |
 

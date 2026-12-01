@@ -321,7 +321,8 @@
     'solarized-light': 'indus-dark',
     'nord': 'indus-light', 'tokyo-night': 'indus-light', 'gruvbox': 'indus-light',
     'rose-pine-moon': 'indus-light', 'one-dark': 'indus-light',
-    'dracula': 'indus-light', 'kanagawa': 'indus-light', 'everforest': 'indus-light'
+    'dracula': 'indus-light', 'kanagawa': 'indus-light', 'everforest': 'indus-light',
+    'winter-special': 'indus-light'
   };
 
   function flippedTheme() {
