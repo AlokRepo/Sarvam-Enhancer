@@ -1,93 +1,91 @@
 # Sarvam Indus Enhancer
 
-![Sarvam Indus Enhancer — Indus Light, theme picker, Indus Dark, Catppuccin Mocha, Tokyo Night, Gruvbox Dark and Nord on the live app](docs/preview.png)
+Sarvam Indus renders code with a single light theme while painting the code block
+near-black, so in dark mode keywords come out dark red and ordinary code text sits at
+**1.28:1** — effectively invisible. The app ships no appearance setting of any kind.
 
-A small Chrome (Manifest V3) extension for **https://indus.sarvam.ai** that does two things:
+This extension fixes the code colours and adds 15 themes plus a light/dark system switch,
+applied to the whole UI — chat, sidebar, composer, buttons and code — by overriding the
+app's own design tokens.
 
-1. **Fixes code blocks.** Indus renders chat code with Shiki using a *single* (GitHub Light)
-   theme, then paints the block container near-black in dark mode. Token colours stay
-   light-theme, so keywords turn dark red, comments turn grey, and normal code text goes
-   almost invisible.
+Chrome 111 or newer. No build step, no dependencies, no network access.
 
-2. **Adds a real theme switcher.** 15 themes (Indus Light/Dark, Catppuccin, Tokyo Night, Nord,
-   Gruvbox, Rosé Pine Moon, Solarized Light, One Dark, Dracula, GitHub Light/Dark, Kanagawa,
-   Everforest) plus *Auto (System)*, applied to the whole UI — chat, sidebar, composer, buttons,
-   code blocks.
+<img src="docs/preview.png" alt="Sarvam Indus Enhancer — Indus Light, the theme picker, Indus Dark, Catppuccin Mocha, Tokyo Night, Gruvbox Dark and Nord on the live app" width="720">
 
 ---
 
-## Install (2 minutes, no build step)
+## Install
 
-**Requirements:** Chrome 111 or newer. Nothing else — no `npm install`, no build, no Node.
+1. Clone or download this repo (`git clone https://github.com/AlokRepo/Sarvam-Enhancer.git`,
+   or **Code → Download ZIP**). Keep the folder — Chrome loads the extension from it.
+2. Open `chrome://extensions`.
+3. Enable **Developer mode** (top-right).
+4. **Load unpacked** → select the folder containing `manifest.json`.
+5. Pin the extension from the puzzle-piece toolbar menu.
+6. Reload <https://indus.sarvam.ai/indus>. Already themed.
 
-1. **Download this repo.**
-   - Either clone it: `git clone https://github.com/AlokRepo/Sarvam-Enhancer.git`
-   - or click **Code → Download ZIP** on GitHub, then unzip it anywhere
-     (e.g. `C:\Extensions\Sarvam-Enhancer`). Keep the folder — Chrome loads the extension *from* it.
-2. **Open `chrome://extensions`** in your Chrome.
-3. Turn on **Developer mode** (toggle in the top-right corner).
-4. Click **Load unpacked**, then select the folder that contains `manifest.json`.
-5. If Chrome asks, confirm. You should now see **Sarvam Indus Enhancer** with an orange-to-purple icon.
-   Click the puzzle-piece icon in the toolbar and **pin** it.
-6. **Open or reload Indus** — https://indus.sarvam.ai/indus — and it is already themed.
+If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension card is
+**Enabled** — a stale tab is the usual cause.
 
-[Troubleshooting](#troubleshooting) ▶
+### Using it
 
----
-
-## Use
-
-- **Toolbar popup** (click the icon) — pick a theme, adjust **font size** (11–18px), toggle **soft-wrap**
-  and **floating button**. Changes apply instantly to all open Indus tabs.
-- **Floating button** (bottom-right of the chat) — same theme list without leaving the page.
-- **`Alt` + `Shift` + `D`** — quick flip between a theme and its light/dark twin.
-- **Auto (System)** is the default: follows your OS light/dark setting, including live changes.
-- **Settings sync:** stored in `chrome.storage.sync` — follows your Google account across devices.
+- **Toolbar popup** — theme grid, code font size (11–18px), soft-wrap, floating button.
+- **Floating button** — same theme list without leaving the page.
+- **`Alt`+`Shift`+`D`** — flip a theme to its light/dark twin.
+- **Auto (System)** is the default and follows your OS live. Settings persist in
+  `chrome.storage.sync`, so they follow your account across devices.
 
 ### Removing it
 
-`chrome://extensions` → **Remove** on the Sarvam Indus Enhancer card. No other files are touched.
+`chrome://extensions` → **Remove** on the extension card. Nothing else is touched.
 
 ---
 
-## The bug, measured
+## Themes
 
-Indus emits each Shiki token with inline `--sdm-c` (light colour) **and `--shiki-dark` set to the
-same value**, so its own dark mode has no effect on token colours. Measured on the live chat
-(text vs the block background):
+| Theme | Kind | Theme | Kind |
+|:--|:--|:--|:--|
+| **Auto (System)** | OS | **One Dark** | dark |
+| **Indus Light** | light | **Dracula** | dark |
+| **Indus Dark** | dark | **GitHub Light** | light |
+| **Catppuccin Latte** | light | **GitHub Dark** | dark |
+| **Catppuccin Mocha** | dark | **Kanagawa** | dark |
+| **Tokyo Night** | dark | **Everforest** | dark |
+| **Nord** | dark | **Gruvbox Dark** | dark |
+| **Rosé Pine Moon** | dark | **Solarized Light** | light |
 
-| Token | Colour | Contrast on `#121212` (before) | After |
-|---|---|---|---|
+**Auto (System)** tracks your OS light/dark setting live, including changes while Indus is
+open. Each other theme declares six code colours; `demo/demo.html` previews any of them
+offline with a live contrast table — `demo/demo.html?theme=nord`.
+
+---
+
+## The code-block bug
+
+Indus writes the light colour into **both** `--sdm-c` and `--shiki-dark` for every Shiki
+token, so its own dark mode has no effect on token colours. Measured on the live chat
+against the block background:
+
+| Token | Colour | Before | After |
+|:--|:--|--:|--:|
 | default code text | `#24292E` | **1.28** — invisible | 16.02 |
-| keyword | `#D73A49` | **4.10** — dark red | 7.51 |
-| number / builtin | `#005CC5` | **2.98** | 9.73 |
-| comment | `#6A737D` | **3.89** | 6.15 |
-| class / entity | `#6F42C1` | **2.88** | 9.72 |
 | string | `#032F62` | **1.42** | 12.31 |
+| keyword | `#D73A49` | **4.10** — dark red | 7.51 |
+| constant / number | `#005CC5` | **2.98** | 9.73 |
+| class / entity | `#6F42C1` | **2.88** | 9.72 |
+| comment | `#6A737D` | **3.89** | 6.15 |
 
-Also repaired: code-header language label, copy buttons, timestamps (`2.82` → `4.80`) and
-the composer disclaimer (`1.66` → `4.99`).
+Also repaired in the same pass: the code-header language label, copy buttons, message
+timestamps (`2.82` → `4.80`) and the composer disclaimer (`1.66` → `4.99`).
 
----
+### Nine token roles, not six
 
-## How it works
-
-**Tokens, not screenshots.** Indus is fully token-driven: Tailwind/shadcn HSL variables
-(`--background`, `--foreground`, `--card`, …) plus Sarvam's design tokens as RGB triplets
-(`--tatva-background-primary`, `--tatva-content-primary`, …). Setting those for
-`html[data-sve-theme="…"]` re-skins the entire app without touching components.
-
-**Code palettes.** Each theme declares six code colours (`fg`, `kw`, `num`, `str`, `com`, `ent`).
-`src/theme.css` remaps the known GitHub-Light Shiki palette to those colours by overriding
-`--sdm-c` / `--shiki-dark` on inline-style-matched spans — a custom property with `!important`
-beats the inline declaration, so no DOM rewriting is needed.
-
-**Nine token roles, not six.** Indus' Shiki emits nine distinct colours; three of them carry
-meaning that a coarse map destroys, which was found by generating 15 languages at once and
-collecting every emitted colour:
+Indus's Shiki emits nine distinct colours, and three of them carry meaning that a coarse
+red→pink map destroys. Generating 15 languages in a single answer and collecting every
+emitted colour gives:
 
 | Shiki colour | what it colours | role | GitHub Dark |
-|---|---|---|---|
+|:--|:--|:--|:--|
 | `#24292E` | default text | fg | `#E6EDF3` |
 | `#D73A49` | keyword | kw | `#FF7B72` |
 | `#005CC5` | constant / number | num | `#79C0FF` |
@@ -98,138 +96,179 @@ collecting every emitted colour:
 | `#22863A` | **YAML key, tag, inserted diff** | add | `#7EE787` |
 | `#B31D28` | **deleted diff line** | del | `#FFA198` |
 
-Mapping `#E36209` onto the constant colour (as a naive map does) makes JavaScript/TypeScript
-variable names lose their colour, and `#22863A` onto strings makes YAML keys look like values.
+Collapsing `#E36209` onto the constant colour makes JavaScript and TypeScript variable
+names lose their colour; collapsing `#22863A` onto strings makes YAML keys read as values.
 `src/theme.css` keeps all nine apart, and the e2e asserts they stay distinguishable.
 
-**Safety net.** Any token colour outside the known palette is contrast-checked at runtime and,
-if it fails AA, lifted toward white (hue preserved) via an inline `--shiki-dark` override.
+---
 
-**No flash.** Theme tokens ship as a generated stylesheet (`src/themes.generated.css`) listed in
-the manifest, so Chromium parses them at `document_start` — before the app paints and with no
-runtime `<style>` injection or CSP dependency.
+## How it works
 
-**Contrast by construction.** `src/themes.js` runs a `fit()` pass that nudges each palette's text
-and code colours until they clear WCAG AA against *every* surface they can land on.
+**Tokens, not screenshots.** Indus is fully token-driven — Tailwind/shadcn HSL variables
+(`--background`, `--foreground`, `--card`, …) plus Sarvam's `--tatva-*` RGB triplets.
+Setting those under `html[data-sve-theme="…"]` re-skins the entire app without touching
+components.
+
+**Shiki remapping.** Six code colours per theme are mapped onto the known GitHub-Light
+palette by overriding `--sdm-c` / `--shiki-dark` on inline-style-matched spans. A custom
+property carrying `!important` beats the inline declaration, so no DOM rewriting is needed.
+Any token colour outside the known palette is contrast-checked at runtime and, if it fails
+AA, lifted toward white with its hue preserved.
+
+**Contrast by construction.** `src/themes.js` runs a `fit()` pass that nudges each
+palette's text and code colours until they clear WCAG AA against *every* surface they can
+land on. A hand-picked palette like Solarized or Everforest cannot ship a 3.6:1 comment
+colour — it gets adjusted instead of shipped.
+
+**No flash of wrong theme.** Theme tokens ship as a generated stylesheet
+(`src/themes.generated.css`) declared in the manifest, so Chromium parses them at
+`document_start` — before the app paints, with no runtime `<style>` injection and no CSP
+dependency. The chosen theme id is mirrored to `localStorage` and restored synchronously,
+then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
+`light`/`dark` class if the SPA rewrites it after hydration.
 
 ---
 
-## Verify
+## Verified against the live app
+
+| Check | Result |
+|:--|:--|
+| 15 languages in one answer (python, js, ts, java, cpp, go, rust, bash, sql, json, yaml, html, css, md, diff) | 9 distinct token colours, all remapped, min **6.15:1** |
+| Markdown forms — h2, ordered list, blockquote, table, inline code, link, hr | all AA, worst **4.80:1** |
+| 800-character line, wrap off | horizontal scroll (6252px of content in a 684px box) |
+| 800-character line, wrap on | no scroll, 10 wrapped rows |
+| 16 code blocks streaming in | token scan 3.4ms across 1793 spans — no jank |
+| Viewports 480 / 768 / 1100 / 1536px | floating button never covers the send button |
+| Settings page, profile menu, Token Factory modal | themed, worst 6.15:1 |
+| Appearance setting in the app | **none exists** — this extension is the only mechanism |
+
+The build and tests that back this:
 
 ```powershell
-npm run build                       # regenerate src/themes.generated.css after editing palettes
-npm test                            # 665+ contrast/CSS assertions + manifest weaving checks
-npm run check                       # lint-style parse check for themes.js, content.js, popup.js
-npm run e2e                         # loads the unpacked extension in Chrome via CDP
-start demo\demo.html                # offline fixture with live contrast table
+npm test        # 665 contrast/CSS assertions + 34 manifest-wiring checks + stale-CSS guard
+npm run e2e     # loads the unpacked extension in a real Chrome via CDP
+npm run check
 ```
 
-`npm run e2e` starts Chrome with `--enable-unsafe-extension-debugging` and uses CDP
-`Extensions.loadUnpacked` — the same path as "Load unpacked" — to catch packaging mistakes.
+`npm run e2e` launches Chrome with `--enable-unsafe-extension-debugging` and issues
+`Extensions.loadUnpacked` — the same path **Load unpacked** takes, so it catches packaging
+mistakes a unit test cannot. It then loads a second copy whose only change is `matches`,
+points it at the captured Indus markup in `test/fixtures/fixture.html`, and asserts the
+content script ran, tokens were remapped to the theme palette, contrast passed AA, the
+picker mounted, `Alt`+`Shift`+`D` works, and the choice survives a reload.
 
 ---
 
-## Architecture
+## Repository layout
 
 ```
-manifest.json               MV3 manifest
-src/themes.js               palette catalogue + token/var generator + contrast fit
-src/themes.generated.css    built stylesheet, applied at document_start
-src/theme.css               structural overrides (code surfaces, Shiki remap)
-src/content.js              theme lock, storage sync, contrast fallback, floating picker
-src/popup.html|css|js       toolbar UI
+manifest.json              MV3 manifest — one permission (storage), one host
+src/themes.js              palettes, token generator, contrast fit
+src/themes.generated.css   built stylesheet, parsed at document_start
+src/theme.css              structural overrides: code surfaces, Shiki remap, wrap/size
+src/content.js             theme lock, storage sync, runtime contrast fallback, picker
+src/popup.html|css|js      toolbar UI
 scripts/build-themes.mjs
-test/contrast.test.mjs      550+ colour/contrast assertions
-test/manifest.test.mjs      34 wiring checks
-tools/e2e.mjs               Chrome CDP integration test
-tools/verify-live.js          storage shim for live probing
-demo/demo.html              fixture with theme switcher
-icons/                      16/32/48/128px
+test/contrast.test.mjs     665 assertions
+test/manifest.test.mjs     34 wiring checks
+tools/e2e.mjs              Chrome CDP load test
+tools/build-icons.ps1      regenerates icons/ from artwork
+demo/demo.html             offline fixture with a live contrast table
+icons/                     16 / 32 / 48 / 128px
 ```
-
-<!--
-  Chrome restriction: Filenames starting with `_` are reserved for the system.
-  Keep any `_`-prefixed items out of the extension root.
--->
 
 ---
 
 ## Contributing
 
-Thanks for your interest! This extension is built for the Sarvam community and welcomes contributions.
+```
+┌─────────────────────────────────────────────────────────────────┐
+│                    👋 Welcome Contributors!                       │
+│  This extension is a living project - your help keeps it alive  │
+└────────────────────────┬──────────────────────────────────────┘
+                         │
+         ┌───────────────┼───────────────┐
+         ▼               ▼               ▼
+    ┌─────────┐    ┌──────────┐    ┌──────────┐
+    │  Quick  │    │  Theme   │    │  Deeper  │
+    │  Start  │    │  Dev     │    │  Changes │
+    └────┬────┘    └────┬─────┘    └────┬─────┘
+         │              │               │
+         ▼              ▼               ▼
+    npm run e2e    Add new theme    Modify src/*.js
+    (load it!)     → see below      → build & test
+```
 
-### How to contribute
+### 🎨 Quick Start: Load & Test Locally
 
-1. **Fork** the repo on GitHub, then clone your fork.
-2. **Install Chrome** (111+) and test manually via `chrome://extensions` → **Load unpacked**.
-3. **Make your changes** — no build system is required; the extension loads directly.
-4. **Run the tests:**
-   ```bash
-   npm test        # contrast/unit tests
-   npm run e2e     # end-to-end load test
-   ```
-   Both must pass before changes are merged.
-5. **Push** to your fork and open a **Pull Request**.
+```powershell
+npm run e2e                     # launches Chrome with extension
+npm test                        # runs 700+ tests
+npm run build                   # regenerate themes.generated.css
+```
 
-### Areas where help is welcome
+### 🎨 Adding a New Theme (Easiest!)
 
-| Area | What to look at |
-|---|---|
-| **Theme requests** | `src/themes.js` — each theme is a 6-tuple `(bg, fg, kw, num, str, com)` |
-| **New features** | `src/content.js` (runtime) or `src/popup.js` (UI) |
-| **Bug fixes** | Start with `npm run e2e` — it loads the extension in Chrome |
-| **Documentation** | This README + any inline comments |
+Append one object to `THEMES` in `src/themes.js`:
 
-### Before submitting
+```js
+{
+  id: 'my-theme', name: 'My Theme', kind: 'dark',
+  ui:   { bg:'#1e1e2e', surface:'#181825', card:'#313244', text:'#cdd6f4',
+          muted:'#a6adc8', subtle:'#9399b2', border:'#45475a',
+          accent:'#cba6f7', accentText:'#11111b', danger:'#f38ba8',
+          success:'#a6e3a1', warning:'#f9e2af' },
+  code: { bg:'#181825', card:'#1e1e2e', border:', '#cdd6f4',
+          kw:'#cba6f7', num:'#fab387', str:'#a6e3a1',
+          com:'#9399b2', ent:'#89b4fa' }
+}
+```
 
-- Run `npm test` and `npm run e2e` — both must pass.
-- If you changed a palette, run `npm run build` to regenerate `src/themes.generated.css`.
-- Keep the extension folder free of `_`-prefixed files (Chrome won't load it).
+Then:
+```bash
+npm run build    # generates CSS
+npm test         # checks contrast
+```
 
-### Getting help
+### 📋 Pull Request Process
 
-- Open an issue for bug reports or feature requests.
-- Tag me (@alok8) in discussions — I'm happy to pair-debug.
+```
+   fork → branch → edit → test → push → PR
+      │        │              │
+      │        │              └── npm test && npm run e2e must pass
+      │        └── one change per branch (e.g. "add theme: kanagawa")
+      └── keep it focused
+```
 
----
+| Check | Command | What it catches |
+|---|---|---|
+| Unit tests | `npm test` | 665+ contrast & manifest checks |
+| E2E test | `npm run e2e` | Chrome actually loads the extension |
+| Build | `npm run build` | `themes.generated.css` stays fresh |
 
-## Tested against the live app
+### 🐛 Bug Reports
 
-| test case | result |
-|---|---|
-| 15 languages in one answer (python/js/ts/java/cpp/go/rust/bash/sql/json/yaml/html/css/md/diff) | 9 distinct token colours, all remapped, min 6.15:1 contrast |
-| Markdown forms (h2, ordered list, blockquote, table, inline code, link) | all AA, worst 4.80:1 |
-| 800-char line, wrap off | horizontal scroll (6252 px vs 684 px box) |
-| 800-char line, wrap on | no scroll, 10 wrapped rows |
-| 16 code blocks streaming in | 3.4 ms / 1793 spans — no jank |
-| Viewports 480 / 768 / 1100 / 1536 px | FAB never covers send button |
-| Settings page, profile menu, Token Factory modal | themed, worst 6.15:1 contrast |
-| Appearance setting in the app | **none exists** — the extension is the only mechanism |
+When filing an issue:
+- Open `demo/demo.html?theme=<theme-id>`
+- Screenshot with the **live contrast table** visible
+- Include the theme name and the buggy element
 
 ---
 
 ## Limitations
 
-- **Moving target:** if Sarvam renames `--tatva-*` tokens, the mapping may need updating
-  (the demo fixture and `npm test` detect breaks quickly).
-- **App illustrations** keep their own colours — the extension only re-skins the theme tokens.
-- **Floating button** position: can overlap narrow windows; toggle it off in the popup if needed.
-- **Tested on Chrome 156 (Windows)**, requires Chrome 111+.
+- Indus is a moving target. If the `--tatva-*` tokens or the Shiki inline variables are
+  renamed, the mapping needs updating — the demo fixture and `npm test` surface it fast.
+- Themes re-skin tokens only. App illustrations, product logos and brand gradients keep
+  their own colours on purpose.
+- The floating button sits bottom-right and can overlap other floating UI on narrow
+  windows; turn it off in the popup.
+- Tested on Chrome 156 (Windows). Requires Chrome 111+.
+- Keep the extension folder free of top-level `_`-prefixed files or directories — Chrome
+  refuses to load unpacked extensions containing them.
 
 ---
 
-## MIT License
+## License
 
-Copyright (c) 2026 Sarvam Indus Enhancer contributors.
-
-Permission is hereby granted, free of charge, to any person obtaining a copy of this software
-and associated documentation files (the "Software"), to deal in the Software without restriction,
-including rights to use, copy, modify, merge, publish, distribute, sublicense, and/or sell copies,
-and to permit persons to whom the Software is furnished to do so, subject to the following
-conditions: the above copyright notice and this permission notice shall be included in all copies
-or substantial portions of the Software. THE SOFTWARE IS PROVIDED "AS IS", WITHOUT WARRANTY OF
-ANY KIND, EXPRESS OR IMPLIED, INCLUDING BUT NOT LIMITED TO WARRANTIES OF MERCHANTABILITY,
-FITNESS FOR A PARTICULAR PURPOSE AND NONINFRINGEMENT. IN NO EVENT SHALL AUTHORS OR COPYRIGHT
-HOLDERS BE LIABLE FOR ANY CLAIM, DAMAGES OR OTHER LIABILITY, WHETHER IN AN ACTION OF CONTRACT,
-TORT OR OTHERWISE, ARISING FROM, OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR
-OTHER DEALINGS IN THE SOFTWARE.
+[MIT](LICENSE).
