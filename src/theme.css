@@ -243,11 +243,15 @@ html[data-sve-theme] :not(pre) > code {
     radial-gradient(3px 3px at 140px 148px,  rgba(240,247,255,.85), rgba(240,247,255,0));
 }
 
-/* snow piled along the top edge of the viewport, drifting out of the wind */
+/* snow piled along the top edge of the viewport, drifting out of the wind
+ * must be above code blocks; z-index is the one layer that matters here:
+ * the aurora wash and frost gradients blend via alpha, but the drift needs
+ * to be in the stacking context above any code block shadow. */
 #sve-snow::before {
   content: '';
   position: absolute;
   left: -2%; right: -2%; top: 0; height: 36px;
+  z-index: 1;
   background:
     radial-gradient(70px 26px at 8% 100%,  rgba(232,241,251,.92), rgba(232,241,251,0) 72%),
     radial-gradient(96px 30px at 26% 100%, rgba(232,241,251,.85), rgba(232,241,251,0) 72%),
