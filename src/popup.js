@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: true };
   const themes = window.SVE_THEMES || [];
   const byId = window.SVE_THEME_BY_ID || {};
   const swatch = window.SVE_swatch || (() => ['#999', '#777', '#555', '#333']);
@@ -13,6 +13,7 @@
   const sizeOut = $('sizeOut');
   const wrap = $('wrap');
   const fab = $('fab');
+  const snow = $('snow');
   const themeName = $('themeName');
 
   let settings = { ...DEFAULTS };
@@ -60,6 +61,12 @@
     sizeOut.textContent = settings.codeFontSize + 'px';
     wrap.checked = !!settings.wrap;
     fab.checked = !!settings.showFab;
+    snow.checked = !!settings.snow;
+    /* snow only exists on the winter theme; grey the row out elsewhere so the
+     * control can never look like it is silently broken */
+    const winter = settings.theme === 'winter-special';
+    snow.disabled = !winter;
+    snow.closest('.toggle').style.opacity = winter ? '1' : '.45';
   }
 
   grid.addEventListener('click', e => {
@@ -68,6 +75,7 @@
     settings.theme = btn.dataset.theme;
     save({ theme: settings.theme });
     renderThemes();
+    renderControls();
     applyPreview();
   });
 
@@ -78,6 +86,7 @@
 
   wrap.addEventListener('change', () => save({ wrap: wrap.checked }));
   fab.addEventListener('change', () => save({ showFab: fab.checked }));
+  snow.addEventListener('change', () => save({ snow: snow.checked }));
 
   $('open').addEventListener('click', () => {
     try { chrome.tabs.create({ url: 'https://indus.sarvam.ai/indus' }); } catch (_) {}

@@ -108,3 +108,181 @@ html[data-sve-theme] :not(pre) > code {
   border-radius: 4px;
   padding: 0.1em 0.35em;
 }
+
+/* ==========================================================================
+   Winter Special — snowfall, frost and aurora
+   --------------------------------------------------------------------------
+   Everything here is scoped to html[data-sve-theme="winter-special"] and to
+   #sve-snow, so no other theme pays a cent for it. Two deliberate choices:
+
+   - No backdrop-filter on app elements. Indus can hold a dozen code panes, and
+     one backdrop layer per pane is the kind of thing that turns a scroll into
+     jank. The frost look is built from layered translucent gradients instead —
+     visually close, free to composite.
+   - Snow is three animated background layers, not three hundred elements.
+     Each tile's dots sit on a 50px lattice, so a horizontal shift that is a
+     multiple of 50px plus a vertical shift of exactly one tile loops with no
+     seam; the animation is a single transform per layer, so it runs on the
+     compositor and never touches layout.
+   ========================================================================== */
+
+/* snow is above the app but never interactive, and it cannot disturb the
+   page's layout — contain:strict keeps it out of both */
+#sve-snow {
+  position: fixed;
+  inset: 0;
+  z-index: 2147482000; /* under the picker host (2147483000) */
+  pointer-events: none;
+  overflow: hidden;
+  contain: strict;
+  animation: sve-snow-in 1.6s ease-out both;
+}
+@keyframes sve-snow-in { from { opacity: 0; } to { opacity: 1; } }
+
+/* Wind. Snow that falls perfectly straight reads as a screensaver, so each
+ * depth gets a slow horizontal gust on an outer wrapper (reverse-alternate,
+ * bounded — so it can never expose an edge) and the straight fall on the
+ * layer inside. Two nested transforms is what lets them compose; one
+ * animation per element keeps everything on the compositor. */
+#sve-snow .sve-gust {
+  position: absolute;
+  inset: 0;
+  will-change: transform;
+  animation-name: sve-snow-gust;
+  animation-timing-function: ease-in-out;
+  animation-iteration-count: infinite;
+  animation-direction: alternate;
+}
+#sve-snow .sve-gust.far  { animation-duration: 19s; --sve-gust: 7px; }
+#sve-snow .sve-gust.mid  { animation-duration: 14s; --sve-gust: 13px; }
+#sve-snow .sve-gust.near { animation-duration: 9s;  --sve-gust: 21px; }
+@keyframes sve-snow-gust {
+  from { transform: translate3d(calc(var(--sve-gust, 8px) * -1), 0, 0); }
+  to   { transform: translate3d(var(--sve-gust, 8px), 0, 0); }
+}
+
+#sve-snow .sve-layer {
+  position: absolute;
+  top: -100%;
+  height: 300%;
+  background-repeat: repeat;
+  will-change: transform;
+  animation-name: sve-snow-fall;
+  animation-timing-function: linear;
+  animation-iteration-count: infinite;
+}
+/* --sve-shift is exactly one tile height, so the tile re-lands on itself */
+@keyframes sve-snow-fall {
+  from { transform: translate3d(0, 0, 0); }
+  to   { transform: translate3d(0, var(--sve-shift, 0), 0); }
+}
+
+/* Dots are placed freely rather than on a lattice: a lattice is the one way
+ * to make a tiled snowfield show its own grid as vertical streaks. Because
+ * the fall is purely vertical, the tile only has to loop on its height, so
+ * x is unconstrained. Density rises with proximity, which sells the parallax. */
+#sve-snow .sve-layer.far {
+  left: -10%; right: -10%;
+  background-size: 260px 260px;
+  --sve-shift: 260px;
+  animation-duration: 34s;
+  opacity: .45;
+  background-image:
+    radial-gradient(1.7px 1.7px at 18px 35px,   rgba(232,241,251,.85), rgba(232,241,251,0)),
+    radial-gradient(1.4px 1.4px at 63px 96px,   rgba(232,241,251,.6),  rgba(232,241,251,0)),
+    radial-gradient(1.9px 1.9px at 104px 58px,  rgba(232,241,251,.8),  rgba(232,241,251,0)),
+    radial-gradient(1.5px 1.5px at 141px 131px, rgba(232,241,251,.55), rgba(232,241,251,0)),
+    radial-gradient(1.8px 1.8px at 188px 74px,  rgba(232,241,251,.75), rgba(232,241,251,0)),
+    radial-gradient(1.6px 1.6px at 232px 168px, rgba(232,241,251,.6),  rgba(232,241,251,0)),
+    radial-gradient(1.5px 1.5px at 40px 172px,  rgba(232,241,251,.6),  rgba(232,241,251,0)),
+    radial-gradient(1.7px 1.7px at 85px 246px,  rgba(232,241,251,.7),  rgba(232,241,251,0)),
+    radial-gradient(1.4px 1.4px at 122px 203px, rgba(232,241,251,.5),  rgba(232,241,251,0)),
+    radial-gradient(2px 2px at 165px 228px,     rgba(232,241,251,.7),  rgba(232,241,251,0)),
+    radial-gradient(1.5px 1.5px at 205px 192px, rgba(232,241,251,.55), rgba(232,241,251,0)),
+    radial-gradient(1.6px 1.6px at 248px 106px, rgba(232,241,251,.65), rgba(232,241,251,0));
+}
+#sve-snow .sve-layer.mid {
+  left: -20%; right: -20%;
+  background-size: 200px 200px;
+  --sve-shift: 200px;
+  animation-duration: 21s;
+  opacity: .7;
+  background-image:
+    radial-gradient(2.2px 2.2px at 14px 22px,  rgba(232,241,251,.9),  rgba(232,241,251,0)),
+    radial-gradient(2.6px 2.6px at 52px 46px,  rgba(232,241,251,.8),  rgba(232,241,251,0)),
+    radial-gradient(2.4px 2.4px at 96px 30px,  rgba(232,241,251,.85), rgba(232,241,251,0)),
+    radial-gradient(2.2px 2.2px at 138px 88px, rgba(232,241,251,.75), rgba(232,241,251,0)),
+    radial-gradient(2.5px 2.5px at 176px 40px, rgba(232,241,251,.85), rgba(232,241,251,0)),
+    radial-gradient(2.7px 2.7px at 30px 76px,  rgba(232,241,251,.8),  rgba(232,241,251,0)),
+    radial-gradient(2.3px 2.3px at 74px 122px, rgba(232,241,251,.85), rgba(232,241,251,0)),
+    radial-gradient(2.1px 2.1px at 118px 106px, rgba(232,241,251,.7), rgba(232,241,251,0)),
+    radial-gradient(2.5px 2.5px at 158px 142px, rgba(232,241,251,.85), rgba(232,241,251,0)),
+    radial-gradient(2.2px 2.2px at 190px 172px, rgba(232,241,251,.8),  rgba(232,241,251,0)),
+    radial-gradient(2.6px 2.6px at 22px 150px, rgba(232,241,251,.8),  rgba(232,241,251,0)),
+    radial-gradient(2.2px 2.2px at 66px 162px, rgba(232,241,251,.85), rgba(232,241,251,0)),
+    radial-gradient(2.7px 2.7px at 110px 178px, rgba(232,241,251,.75), rgba(232,241,251,0)),
+    radial-gradient(2.3px 2.3px at 146px 196px, rgba(232,241,251,.8),  rgba(232,241,251,0)),
+    radial-gradient(2.1px 2.1px at 182px 112px, rgba(232,241,251,.7),  rgba(232,241,251,0));
+}
+#sve-snow .sve-layer.near {
+  left: -30%; right: -30%;
+  background-size: 150px 150px;
+  --sve-shift: 150px;
+  animation-duration: 12s;
+  opacity: .95;
+  background-image:
+    radial-gradient(3px 3px at 16px 20px,   rgba(240,247,255,.95), rgba(240,247,255,0)),
+    radial-gradient(3.4px 3.4px at 58px 42px, rgba(240,247,255,.9), rgba(240,247,255,0)),
+    radial-gradient(3.2px 3.2px at 104px 26px, rgba(240,247,255,.95), rgba(240,247,255,0)),
+    radial-gradient(3.6px 3.6px at 128px 66px, rgba(240,247,255,.85), rgba(240,247,255,0)),
+    radial-gradient(3.1px 3.1px at 30px 68px,  rgba(240,247,255,.9),  rgba(240,247,255,0)),
+    radial-gradient(3px 3px at 78px 96px,    rgba(240,247,255,.85), rgba(240,247,255,0)),
+    radial-gradient(3.4px 3.4px at 118px 116px, rgba(240,247,255,.9), rgba(240,247,255,0)),
+    radial-gradient(2.8px 2.8px at 36px 118px, rgba(240,247,255,.8),  rgba(240,247,255,0)),
+    radial-gradient(3.2px 3.2px at 88px 138px, rgba(240,247,255,.9),  rgba(240,247,255,0)),
+    radial-gradient(3px 3px at 140px 148px,  rgba(240,247,255,.85), rgba(240,247,255,0));
+}
+
+/* snow piled along the top edge of the viewport, drifting out of the wind */
+#sve-snow::before {
+  content: '';
+  position: absolute;
+  left: -2%; right: -2%; top: 0; height: 36px;
+  background:
+    radial-gradient(70px 26px at 8% 100%,  rgba(232,241,251,.92), rgba(232,241,251,0) 72%),
+    radial-gradient(96px 30px at 26% 100%, rgba(232,241,251,.85), rgba(232,241,251,0) 72%),
+    radial-gradient(64px 22px at 44% 100%, rgba(232,241,251,.9),  rgba(232,241,251,0) 72%),
+    radial-gradient(112px 32px at 66% 100%, rgba(232,241,251,.88), rgba(232,241,251,0) 72%),
+    radial-gradient(80px 24px at 88% 100%,  rgba(232,241,251,.92), rgba(232,241,251,0) 72%);
+}
+
+/* no motion: freeze the fall and calm the gust, keep a still dusting */
+@media (prefers-reduced-motion: reduce) {
+  #sve-snow { animation: none; opacity: .5; }
+  #sve-snow .sve-layer { animation: none; top: 0; height: 100%; }
+  #sve-snow .sve-gust { animation: none; }
+}
+
+/* ---------- aurora wash: near-black that reads as winter night ---------- */
+html[data-sve-theme="winter-special"] body {
+  background-image:
+    radial-gradient(120% 60% at 16% -12%, rgba(125,211,252,.14), rgba(125,211,252,0) 60%),
+    radial-gradient(95% 55% at 88% -8%, rgba(196,181,253,.12), rgba(196,181,253,0) 62%);
+  background-attachment: fixed;
+}
+
+/* ---------- ice rims: light catching the top edge of a pane ---------- */
+html[data-sve-theme="winter-special"] [data-streamdown="code-block"] {
+  box-shadow:
+    inset 0 1px 0 rgba(232,241,251,.18),
+    0 12px 36px rgba(2,8,20,.45) !important;
+}
+html[data-sve-theme="winter-special"] [data-streamdown="code-block-header"] {
+  background-image: linear-gradient(180deg, rgba(125,211,252,.12), rgba(125,211,252,0)) !important;
+}
+/* frost creeping in from the pane edges */
+html[data-sve-theme="winter-special"] [data-streamdown="code-block-body"] {
+  background-image:
+    linear-gradient(180deg, rgba(232,241,251,.06), rgba(232,241,251,0) 70px),
+    radial-gradient(140% 40% at 50% 0%, rgba(125,211,252,.07), rgba(125,211,252,0) 70%) !important;
+}

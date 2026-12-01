@@ -148,7 +148,21 @@ const STATE = `JSON.stringify((() => {
     disclaimerContrast: disc ? ratio(toHex(getComputedStyle(disc).color), bgOf(disc)) : null,
     fab: !!document.getElementById('sve-fab-host'),
     panelItems: document.getElementById('sve-fab-host')?.shadowRoot?.querySelectorAll('.item').length ?? 0,
-    shadow: !!document.getElementById('sve-fab-host')?.shadowRoot
+    shadow: !!document.getElementById('sve-fab-host')?.shadowRoot,
+    snow: (() => {
+      const el = document.getElementById('sve-snow');
+      if (!el) return null;
+      const s = getComputedStyle(el);
+      const layer = el.querySelector('.sve-layer.near');
+      const ls = layer ? getComputedStyle(layer) : null;
+      return {
+        inert: s.pointerEvents === 'none' && s.contain !== '',
+        aria: el.getAttribute('aria-hidden'),
+        layers: el.querySelectorAll('.sve-layer').length,
+        animating: ls ? ls.animationName !== 'none' && ls.animationIterationCount === 'infinite' : null,
+        interactive: el.contains(document.elementFromPoint(innerWidth / 2, innerHeight / 2))
+      };
+    })()
   };
 })())`;
 
@@ -235,10 +249,77 @@ try {
   const shot1 = await rpc(ws, 'Page.captureScreenshot', { format: 'png' });
   writeFileSync(join(SHOTS, 'e2e-loaded.png'), Buffer.from(shot1.data, 'base64'));
 
-  /* 3. Alt+Shift+D flips the theme through the real key handler */
+  /* 3. Winter Special snowfall, driven through the real popup.
+   *
+   * This cannot be done by calling chrome.storage from the fixture page: that
+   * page runs in the main world, where extension APIs do not exist, so the
+   * call would silently fail (which is exactly what the first attempt did).
+   * Clicking the popup's own controls exercises the full chain — popup →
+   * storage → content script → overlay — and gives the popup its first test
+   * coverage. */
+  const popupTarget = await (await fetch(
+    `http://127.0.0.1:${DEBUG_PORT}/json/new?${encodeURIComponent('chrome-extension://' + copy.id + '/src/popup.html')}`,
+    { method: 'PUT' }
+  )).json();
+  const popupWs = await connect(popupTarget.webSocketDebuggerUrl);
+  await rpc(popupWs, 'Runtime.enable');
+  await sleep(600);
+
+  const popupEval = async expression => {
+    const { result } = await rpc(popupWs, 'Runtime.evaluate', { expression, returnByValue: true });
+    return result?.value;
+  };
+  const pickTheme = id => popupEval(
+    `(() => { const b = document.querySelector('[data-theme="${id}"]'); if (!b) return 'no-such-theme'; b.click(); return b.dataset.theme; })()`);
+  const setSnow = on => popupEval(
+    `(() => { const c = document.getElementById('snow'); c.checked = ${on}; c.dispatchEvent(new Event('change', { bubbles: true })); return c.checked; })()`);
+
+  const snapSnow = async () => {
+    await sleep(500);
+    return evalJson(ws, `JSON.stringify((() => {
+      const el = document.getElementById('sve-snow');
+      const layer = el && el.querySelector('.sve-layer.near');
+      let blocksClicks = null;
+      if (el) {
+        const probe = document.elementFromPoint(innerWidth / 2, innerHeight / 3);
+        blocksClicks = !!(probe && el.contains(probe));
+      }
+      return {
+        theme: document.documentElement.getAttribute('data-sve-theme'),
+        present: !!el,
+        layers: el ? el.querySelectorAll('.sve-layer').length : 0,
+        animating: layer ? getComputedStyle(layer).animationName !== 'none' : false,
+        blocksClicks
+      };
+    })())`);
+  };
+
+  const snow = {};
+  const picked = await pickTheme('winter-special');
+  expect('popup theme button reached the content script', picked === 'winter-special', picked);
+  snow.on = await snapSnow();
+  await setSnow(false);
+  snow.toggledOff = await snapSnow();
+  await setSnow(true);
+  snow.toggledBackOn = await snapSnow();
+  await pickTheme('nord');
+  snow.otherTheme = await snapSnow();
+
+  expect('winter theme mounts the snowfall overlay', (snow.on?.layers || 0) === 3, snow.on?.layers);
+  expect('snowfall animates on the compositor', Boolean(snow.on?.animating), snow.on?.animating);
+  expect('snowfall never intercepts clicks', snow.on?.blocksClicks === false, snow.on?.blocksClicks);
+  expect('popup snow toggle turns it off', Boolean(!snow.toggledOff?.present), snow.toggledOff?.present);
+  expect('popup snow toggle turns it back on', Boolean(snow.toggledBackOn?.present), snow.toggledBackOn?.present);
+  expect('snowfall leaves with the winter theme', Boolean(!snow.otherTheme?.present) && snow.otherTheme?.theme === 'nord', snow.otherTheme?.theme);
+
+  const shotSnow = await rpc(ws, 'Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(SHOTS, 'e2e-winter-snow.png'), Buffer.from(shotSnow.data, 'base64'));
+  popupWs.close();
+
+  /* 4. Alt+Shift+D flips the theme through the real key handler */
   await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'D', code: 'KeyD', windowsVirtualKeyCode: 68, nativeVirtualKeyCode: 68, modifiers: 1 | 8 });
   await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'D', code: 'KeyD', windowsVirtualKeyCode: 68, nativeVirtualKeyCode: 68, modifiers: 1 | 8 });
-  const flipped = await waitState(ws, s => s.theme && s.theme !== first?.theme, 6000);
+  const flipped = await waitState(ws, s => s.theme && s.theme !== 'nord', 6000);
   expect('Alt+Shift+D switched theme', Boolean(flipped?.theme && flipped.theme !== first?.theme), `${first?.theme} → ${flipped?.theme}`);
 
   /* 4. the choice survives a full reload (chrome.storage.sync + local cache) */

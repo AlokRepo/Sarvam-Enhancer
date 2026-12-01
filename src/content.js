@@ -9,7 +9,8 @@
     theme: 'auto',
     codeFontSize: 13,
     wrap: false,
-    showFab: true
+    showFab: true,
+    snow: true
   };
 
   const root = document.documentElement;
@@ -44,7 +45,8 @@
         theme: settings.theme,
         codeFontSize: settings.codeFontSize,
         wrap: settings.wrap,
-        showFab: settings.showFab
+        showFab: settings.showFab,
+        snow: settings.snow
       }));
     } catch (_) {}
   }
@@ -111,6 +113,7 @@
     applyTheme();
     applyComfort();
     ensureFab();
+    ensureSnow();
     if (panelOpen && refreshPanel) refreshPanel();
     scheduleCodeScan();
   }
@@ -300,6 +303,38 @@
     }
   }
 
+  /* ---------------- winter snowfall ---------------- */
+
+  /* Three composited layers under #sve-snow, styled by theme.css. The element
+   * itself is inert: pointer-events:none, contain:strict, aria-hidden. Snow is
+   * a property of the Winter Special theme, so switching away removes it
+   * rather than leaving a decoration stranded on an unrelated theme. */
+  function snowWanted() {
+    return !!settings.snow && settings.theme === 'winter-special';
+  }
+
+  function removeSnow() {
+    const el = document.getElementById('sve-snow');
+    if (el) el.remove();
+  }
+
+  function addSnow() {
+    if (document.getElementById('sve-snow')) return;
+    if (!document.body) return;
+    const snow = document.createElement('div');
+    snow.id = 'sve-snow';
+    snow.setAttribute('aria-hidden', 'true');
+    snow.innerHTML =
+      '<div class="sve-gust far"><div class="sve-layer far"></div></div>' +
+      '<div class="sve-gust mid"><div class="sve-layer mid"></div></div>' +
+      '<div class="sve-gust near"><div class="sve-layer near"></div></div>';
+    document.body.appendChild(snow);
+  }
+
+  function ensureSnow() {
+    if (snowWanted()) addSnow(); else removeSnow();
+  }
+
   /* ---------------- wiring ---------------- */
 
   function reassert() {
@@ -372,7 +407,8 @@
     /* code blocks stream in; rescan when the DOM changes */
     new MutationObserver(() => scheduleCodeScan()).observe(root, { childList: true, subtree: true });
 
-    window.addEventListener('DOMContentLoaded', () => { ensureFab(); syncFabIcon(); });
+    window.addEventListener('DOMContentLoaded', () => { ensureFab(); ensureSnow(); syncFabIcon(); });
+    ensureSnow();
     syncFabIcon();
   }
 
