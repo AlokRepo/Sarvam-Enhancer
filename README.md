@@ -1,5 +1,8 @@
 # Sarvam Indus Enhancer
 
+![Sarvam Indus Enhancer — Indus Light, theme picker, Indus Dark, Catppuccin Mocha, Tokyo Night,
+Gruvbox Dark and Nord on the live app](docs/preview.png)
+
 A small Chrome (Manifest V3) extension for **https://indus.sarvam.ai** that does two things:
 
 1. **Fixes code blocks.** Indus renders chat code with Shiki using a *single* (GitHub Light)

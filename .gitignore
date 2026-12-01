@@ -1,7 +1,10 @@
 # local mission / probe state — not part of the extension
 .opencode/
-docs/
 _probe/
+
+# keep the published preview, ignore the rest of the local capture folder
+docs/*
+!docs/preview.png
 
 # generated probe helper (regenerate with the command in README)
 tools/inject-manifest-css.js
