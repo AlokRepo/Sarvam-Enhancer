@@ -2,8 +2,9 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter', showRail: true, showOutline: true };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter', showRail: true, showOutline: true, saveDrafts: true };
   const BOOKMARK_KEY = 'sve:bookmarks';
+  const SNIPPET_KEY = 'sve:snippets';
   const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
   const READING_WIDTHS = ['narrow', 'default', 'wide', 'full'];
   const normSnow = v => (v === true ? 'light' : v === false ? 'off' : SNOW_MODES.includes(v) ? v : 'light');
@@ -30,8 +31,14 @@
   const fab = $('fab');
   const showRail = $('showRail');
   const showOutline = $('showOutline');
+  const saveDrafts = $('saveDrafts');
   const bmList = $('bmList');
   const bmCount = $('bmCount');
+  const snippetList = $('snippetList');
+  const snipName = $('snipName');
+  const snipBody = $('snipBody');
+  const snipSave = $('snipSave');
+  const snipHint = $('snipHint');
   const snowModes = $('snowModes');
   const themeName = $('themeName');
   const seasonHint = $('seasonHint');
@@ -105,6 +112,7 @@
     fab.checked = !!settings.showFab;
     showRail.checked = !!settings.showRail;
     showOutline.checked = !!settings.showOutline;
+    saveDrafts.checked = settings.saveDrafts !== false;
     const mode = normSnow(settings.snow);
     for (const btn of snowModes.querySelectorAll('button')) {
       btn.setAttribute('aria-checked', String(btn.dataset.snow === mode));
@@ -150,6 +158,7 @@
   fab.addEventListener('change', () => save({ showFab: fab.checked }));
   showRail.addEventListener('change', () => save({ showRail: showRail.checked }));
   showOutline.addEventListener('change', () => save({ showOutline: showOutline.checked }));
+  saveDrafts.addEventListener('change', () => save({ saveDrafts: saveDrafts.checked }));
   snowModes.addEventListener('click', e => {
     const btn = e.target.closest('button[data-snow]');
     if (!btn || btn.disabled) return;
@@ -191,7 +200,7 @@
     const key = row.dataset.k;
     if (e.target.closest('.jump')) {
       try {
-        const tabs = await chrome.tabs.query({ active: true, currentWindow: true, url: 'https://indus.sarvam.ai/*' });
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
         if (tabs.length) await chrome.tabs.sendMessage(tabs[0].id, { type: 'SVE_JUMP_BOOKMARK', key });
       } catch (_) {}
     } else if (e.target.closest('.del')) {
@@ -204,6 +213,109 @@
       } catch (_) {}
     }
   });
+
+  /* ---- snippets: a local prompt library, inserted into the open chat ---- */
+  let snippets = [];
+  let editingSnipId = null;
+
+  const readSnippets = () => new Promise(res => {
+    try { chrome.storage.local.get(SNIPPET_KEY, v => res((v && v[SNIPPET_KEY]) || [])); }
+    catch (_) { res([]); }
+  });
+  const writeSnippets = list => new Promise(res => {
+    snippets = list;
+    try { chrome.storage.local.set({ [SNIPPET_KEY]: list }, () => res()); } catch (_) { res(); }
+  });
+
+  function renderSnippets() {
+    if (!snippets.length) {
+      snippetList.innerHTML = '<div class="empty">No snippets yet — save one below.</div>';
+      return;
+    }
+    snippetList.innerHTML = snippets.map(s => {
+      const body = esc(s.body || '');
+      return '<div class="snip" data-id="' + esc(s.id) + '">' +
+        '<div class="snip-t"><b>' + esc(s.name || 'Untitled') + '</b>' +
+        '<span class="snip-acts">' +
+          '<button type="button" class="ins" title="Insert into the composer">Insert</button>' +
+          '<button type="button" class="ed" title="Edit">✎</button>' +
+          '<button type="button" class="del" title="Delete">✕</button>' +
+        '</span></div>' +
+        '<div class="snip-b" title="' + body + '">' + body + '</div>' +
+      '</div>';
+    }).join('');
+  }
+
+  /* {{placeholders}} are asked for once, in order, before the insert */
+  function fillPlaceholders(body) {
+    const names = [...new Set([...body.matchAll(/\{\{\s*([^}]+?)\s*\}\}/g)].map(m => m[1]))];
+    let out = body;
+    for (const n of names) {
+      const v = window.prompt('Value for {{' + n + '}}', '');
+      if (v === null) return null;
+      out = out.split('{{' + n + '}}').join(v).split('{{ ' + n + ' }}').join(v);
+    }
+    return out;
+  }
+
+  async function insertSnippet(id) {
+    const s = snippets.find(x => x.id === id);
+    if (!s) return;
+    const text = fillPlaceholders(s.body || '');
+    if (text === null) return;
+    try {
+      /* the active tab, whatever its URL: sendMessage fails on a page the
+       * extension does not run on, which is the same "no Indus tab" answer
+       * without a URL filter that hides the tab during tests */
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true });
+      if (!tabs.length) { snipHint.textContent = 'No Indus tab open'; return; }
+      await chrome.tabs.sendMessage(tabs[0].id, { type: 'SVE_INSERT_TEXT', text });
+      snipHint.textContent = 'Inserted';
+    } catch (_) {
+      snipHint.textContent = 'No Indus tab open — or reload it';
+    }
+    window.setTimeout(() => { snipHint.textContent = ''; }, 2200);
+  }
+
+  snippetList.addEventListener('click', async e => {
+    const row = e.target.closest('.snip');
+    if (!row) return;
+    const id = row.dataset.id;
+    if (e.target.closest('.ins')) insertSnippet(id);
+    else if (e.target.closest('.del')) {
+      await writeSnippets(snippets.filter(s => s.id !== id));
+      renderSnippets();
+    } else if (e.target.closest('.ed')) {
+      const s = snippets.find(x => x.id === id);
+      if (!s) return;
+      editingSnipId = s.id;
+      snipName.value = s.name || '';
+      snipBody.value = s.body || '';
+      snipSave.textContent = 'Update snippet';
+    }
+  });
+
+  snipSave.addEventListener('click', async () => {
+    const name = snipName.value.trim();
+    const body = snipBody.value;
+    if (!name || !body.trim()) { snipHint.textContent = 'Name and body are both required'; return; }
+    let list;
+    if (editingSnipId) {
+      list = snippets.map(s => (s.id === editingSnipId ? { ...s, name, body } : s));
+      editingSnipId = null;
+      snipSave.textContent = 'Save snippet';
+    } else {
+      list = [...snippets, { id: 'sn-' + Date.now().toString(36), name, body, createdAt: Date.now() }];
+    }
+    await writeSnippets(list);
+    snipName.value = '';
+    snipBody.value = '';
+    renderSnippets();
+    snipHint.textContent = 'Saved';
+    window.setTimeout(() => { snipHint.textContent = ''; }, 1500);
+  });
+
+  readSnippets().then(list => { snippets = list; renderSnippets(); });
 
   $('open').addEventListener('click', () => {
     try { chrome.tabs.create({ url: 'https://indus.sarvam.ai/indus' }); } catch (_) {}

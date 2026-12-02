@@ -57,6 +57,8 @@
   .disc { color: rgb(var(--tatva-content-quaternary)); margin-top: 4px; }
   /* the composer is a ProseMirror editor, which pins its own font-size */
   .tiptap.ProseMirror { font-size: 16px; }
+  /* the placeholder is CSS, as in the app: the element itself starts empty */
+  .tiptap.ProseMirror:empty::before { content: 'Ask anything...'; color: rgb(var(--tatva-content-quaternary)); }
   .composer { margin-top: 22px; padding: 10px 12px; border-radius: 10px;
               background: rgb(var(--tatva-background-primary));
               border: 1px solid rgb(var(--tatva-border-primary)); color: rgb(var(--tatva-content-secondary)); }
@@ -188,8 +190,10 @@
     <!-- the composer has its own 720px column, exactly as in the app -->
     <div class="mx-auto flex w-full max-w-[720px] flex-col gap-tatva-6">
       <div class="indus-composer w-full">
-        <!-- a ProseMirror editor with a px font-size of its own -->
-        <div class="composer tiptap ProseMirror">Ask anything...</div>
+        <!-- a ProseMirror editor with a px font-size of its own; contenteditable
+             and EMPTY, like the real one — its placeholder is CSS, not text, so
+             the draft restore sees an empty composer exactly as on the app -->
+        <div class="composer tiptap ProseMirror" contenteditable="true" role="textbox" aria-label="Message"></div>
       </div>
     </div>
   </main>

@@ -52,6 +52,15 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
   Remove.
 - **Keyboard** — `j`/`k` move between turns, `gg` jumps to the first, `G` to the last. The keys
   stay out of the way while you type: they only work once you have clicked in the transcript.
+- **Draft auto-save** — whatever you type stays put. Reload the page, close the tab, come back
+  tomorrow: the composer is where you left it, per chat. An emptied composer clears its draft,
+  so sending clears it too. Stored in `chrome.storage.local` per browser — the sync quota is
+  8 KB per item and a long prompt would fail to save silently there.
+- **Snippets** — a local prompt library under **Snippets** in the popup: name, body with
+  `{{placeholders}}`, and **Insert** into the composer of the open tab (placeholders are asked
+  for first). No network, no account.
+- **Quote reply** — select any passage of an answer and a small **Ask about this** chip appears;
+  one click puts the quotation into the composer under what you had already written.
 - **Conversation export** — one-click Markdown export (copies to clipboard + downloads `.md`).
 - **Settings portability** — export/import all settings as JSON.
 - **Floating button** — same theme list without leaving the page.
@@ -68,6 +77,18 @@ Verified against the live app while researching what to add next:
   keyboard focus. Edit opens a real in-place editor inside the turn, prefilled with the message,
   with **Cancel** and **Send**. This extension deliberately does not duplicate it.
 - **Message timestamps** — the app renders them itself.
+
+### Attempted and refused: a Ctrl+Enter-to-send setting
+
+The draft/snippet/quote work above started from a sweep proving Indus saves nothing you type.
+A fourth item — *Enter for a newline, Ctrl+Enter to send* — was built, verified in the test
+fixture, and then **removed**, because on the live app the message went out anyway. Every
+interception was tried: `preventDefault`, `stopPropagation` on the keydown and again on the
+keyup (the live build sends on the **keyup** of Enter), a flag for the editor re-rendering
+under the caret, and registering the listener before the storage await so the app's own window
+listener could not run first. The send survived all of them, which means the app's send is not
+on a key path a content script can reach. Rather than ship a control that works everywhere
+except where it matters, it ships not at all. The evidence is in `.opencode/context.md`.
 
 ### Removing it
 
@@ -218,7 +239,7 @@ then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
 The build and tests that back this:
 
 ```powershell
-npm test        # 709 contrast/CSS assertions + 76 manifest-wiring checks + stale-CSS guard + snow performance guards
+npm test        # 709 contrast/CSS assertions + 88 manifest-wiring checks + stale-CSS guard + snow performance guards
 npm run e2e     # loads the unpacked extension in a real Chrome via CDP
 npm run check
 ```
@@ -243,7 +264,7 @@ src/content.js             theme lock, storage sync, runtime contrast fallback, 
 src/popup.html|css|js      toolbar UI
 scripts/build-themes.mjs
 test/contrast.test.mjs     709 assertions
-test/manifest.test.mjs     76 wiring + perf checks
+test/manifest.test.mjs     88 wiring + perf checks
 tools/e2e.mjs              Chrome CDP load test
 tools/theme-audit.mjs      design-time audit: accent visibility, role separation
 tools/build-icons.ps1      regenerates icons/ from artwork

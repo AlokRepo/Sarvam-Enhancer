@@ -166,6 +166,23 @@ for (const id of ['showRail', 'showOutline']) {
   check(`popup reads #${id}`, popupJs.includes(`$('${id}')`));
 }
 
+/* Composer features (M14). The live sweep proved Indus saves nothing you type —
+ * a marker in the composer is gone after a reload, with no draft keys in
+ * storage — so these guards exist for the features that gap needs. */
+check('drafts have their own local-storage key', /sve:drafts/.test(contentJs));
+check('drafts live in local storage, not sync (8KB per-item quota)',
+  /chrome\.storage\.local\.set/.test(contentJs) && /chrome\.storage\.local\.get/.test(contentJs));
+check('the draft watcher re-arms per chat', /startDraftWatch/.test(contentJs) && /draftRestoredFor !== chat/.test(contentJs));
+check('an empty composer clears its draft', /if \(!text\) \{[\s\S]{0,120}delete drafts\[chat\]/.test(contentJs));
+check('snippets have their own storage key and an insert message',
+  /sve:snippets/.test(popupJs) && /SVE_INSERT_TEXT/.test(contentJs));
+check('quote reply is armed by a selection in an answer', /sve-quote-host/.test(contentJs) && /showQuoteBar/.test(contentJs));
+for (const id of ['saveDrafts', 'snipName', 'snipBody', 'snipSave', 'snippetList']) {
+  check(`popup control exists: #${id}`, popupHtml.includes(`id="${id}"`));
+}
+check('the fixture composer is editable and starts empty like the app',
+  /contenteditable="true"/.test(fixtureHtml) && /class="composer tiptap ProseMirror" contenteditable="true"[^>]*><\/div>/.test(fixtureHtml));
+
 if (failures.length) {
   console.log(`\n${failures.length} manifest failure(s) across ${checks} checks`);
   for (const f of failures) console.log('  ✗ ' + f);

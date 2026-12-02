@@ -17,7 +17,8 @@
     textSize: 16,
     textFont: 'matter',
     showRail: true,
-    showOutline: true
+    showOutline: true,
+    saveDrafts: true
   };
 
   /* Indus drives every typeface through two of its own custom properties:
@@ -95,7 +96,8 @@
         textSize: settings.textSize,
         textFont: settings.textFont,
         showRail: settings.showRail,
-        showOutline: settings.showOutline
+        showOutline: settings.showOutline,
+        saveDrafts: settings.saveDrafts
       }));
     } catch (_) {}
   }
@@ -956,6 +958,222 @@
     });
   }
 
+  /* ---------------- the composer: drafts, snippets, quote reply ----------------
+   * The sweep proved Indus saves nothing you type: a marker in the composer is
+   * gone after a reload, and there are no draft keys in storage. Drafts live
+   * in chrome.storage.local rather than sync — a draft is user content and the
+   * sync quota is 8KB per item, so a long prompt would fail to save silently. */
+
+  const DRAFT_KEY = 'sve:drafts';
+  let drafts = {};
+  let draftTimer = 0;
+  let draftRestoredFor = '';
+
+  function findComposer() {
+    return document.querySelector('.indus-composer .tiptap.ProseMirror, .indus-composer [contenteditable="true"]');
+  }
+
+  /* one insert path shared by drafts, snippets and quote reply: replace the
+   * draft, then leave the caret at the end so typing continues where it should */
+  function insertComposerText(text) {
+    const ed = findComposer();
+    if (!ed || !text) return false;
+    ed.focus();
+    const sel = window.getSelection();
+    if (sel && sel.selectAllChildren) sel.selectAllChildren(ed);
+    document.execCommand('insertText', false, text);
+    caretAtEnd(ed);
+    return true;
+  }
+
+  /* quote reply keeps what is already written and appends the quote */
+  function appendComposerText(text) {
+    const ed = findComposer();
+    if (!ed || !text) return false;
+    const has = extractComposerText(ed).length > 0;
+    ed.focus();
+    caretAtEnd(ed);
+    document.execCommand('insertText', false, (has ? '\n\n' : '') + text);
+    caretAtEnd(ed);
+    return true;
+  }
+
+  function caretAtEnd(ed) {
+    const sel = window.getSelection();
+    if (!sel) return;
+    const r = document.createRange();
+    r.selectNodeContents(ed);
+    r.collapse(false);
+    sel.removeAllRanges();
+    sel.addRange(r);
+  }
+
+  function extractComposerText(ed) {
+    if (!ed) return '';
+    /* the composer holds one <p> per line, so textContent would join the
+     * lines without their newlines; walk the blocks and keep them */
+    const lines = [];
+    const push = t => { const s = (t || '').replace(/\u00a0/g, ' '); if (s.trim() !== '' || lines.length) lines.push(s); };
+    const walk = node => {
+      node.childNodes.forEach(child => {
+        if (child.nodeType === Node.TEXT_NODE) { push(child.textContent); return; }
+        if (child.nodeType !== Node.ELEMENT_NODE) return;
+        const tag = child.tagName.toLowerCase();
+        if (tag === 'br') { lines.push(''); return; }
+        if (/^(p|div|li|pre|h[1-6]|tr|blockquote)$/.test(tag)) push(child.textContent);
+        else walk(child);
+      });
+    };
+    walk(ed);
+    return lines.join('\n').replace(/\n{3,}/g, '\n\n').trim();
+  }
+
+  function loadDrafts() {
+    return new Promise(resolve => {
+      try {
+        chrome.storage.local.get(DRAFT_KEY, v => { drafts = (v && v[DRAFT_KEY]) || {}; resolve(); });
+      } catch (_) { resolve(); }
+    });
+  }
+
+  function persistDrafts() {
+    try { chrome.storage.local.set({ [DRAFT_KEY]: drafts }); } catch (_) {}
+  }
+
+  function pruneDrafts() {
+    const keys = Object.keys(drafts);
+    if (keys.length <= 20) return;
+    keys.sort((a, b) => (drafts[a].updatedAt || 0) - (drafts[b].updatedAt || 0));
+    keys.slice(0, keys.length - 20).forEach(k => delete drafts[k]);
+  }
+
+  function scheduleDraftSave() {
+    if (!settings.saveDrafts) return;
+    if (draftTimer) window.clearTimeout(draftTimer);
+    draftTimer = window.setTimeout(() => {
+      draftTimer = 0;
+      const ed = findComposer();
+      if (!ed) return;
+      const text = extractComposerText(ed);
+      const chat = chatKey();
+      /* an empty composer clears its draft, which covers both "the reader
+       * deleted it" and "the app sent it" without hooking the send flow */
+      if (!text) {
+        if (drafts[chat]) { delete drafts[chat]; persistDrafts(); }
+        return;
+      }
+      drafts[chat] = { text, updatedAt: Date.now() };
+      pruneDrafts();
+      persistDrafts();
+    }, 600);
+  }
+
+  /* The app hydrates the composer after the content script runs and its own
+   * focus/clear can land after ours, so the restore waits for a composer that
+   * is present, empty and stays that way — two sightings 500ms apart — and
+   * then fills it once per chat. A route change re-arms it for the new chat. */
+  function startDraftWatch() {
+    let emptySeen = false;
+    let waited = 0;
+    let lastChat = '';
+    const tick = () => {
+      const chat = chatKey();
+      if (chat !== lastChat) { lastChat = chat; emptySeen = false; waited = 0; }
+      waited += 500;
+      if (draftRestoredFor !== chat && settings.saveDrafts) {
+        const ed = findComposer();
+        const text = ed ? extractComposerText(ed) : '';
+        const draft = drafts[chat];
+        if (ed && !text && draft && draft.text) {
+          if (emptySeen) {
+            insertComposerText(draft.text);
+            draftRestoredFor = chat;
+            return;
+          }
+          emptySeen = true;
+        } else {
+          emptySeen = false;
+        }
+      }
+      if (waited < 60000) window.setTimeout(tick, 500);
+    };
+    window.setTimeout(tick, 600);
+  }
+
+  /* ---------------- select-to-quote ---------------- */
+
+  const QUOTE_BAR_STYLE = `
+    :host { all: initial; }
+    .wrap {
+      font-family: "Matter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      background: var(--sve-card, #fff); border: 1px solid var(--sve-border, #ddd);
+      border-radius: 9px; box-shadow: 0 6px 22px rgba(0,0,0,.20);
+      display: flex; align-items: center; gap: 6px; padding: 4px 8px;
+    }
+    button {
+      border: 0; background: transparent; color: var(--sve-accent, #516cdc);
+      font: 600 12px/1 inherit; cursor: pointer; padding: 2px 2px;
+    }
+    button:hover { text-decoration: underline; }
+    .quote { color: var(--sve-muted, #666); font-weight: 400; max-width: 220px;
+             overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+  `;
+
+  let quoteHost = null;
+
+  function ensureQuoteBar() {
+    if (quoteHost) return quoteHost;
+    if (!document.body) return null;
+    quoteHost = document.createElement('div');
+    quoteHost.id = 'sve-quote-host';
+    quoteHost.style.cssText = 'position:fixed;left:-9999px;top:-9999px;z-index:2147482000;display:none;';
+    const shadow = quoteHost.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<style>' + QUOTE_BAR_STYLE + '</style>' +
+      '<div class="wrap"><span class="quote"></span><button type="button" class="ask">Ask about this</button></div>';
+    shadow.querySelector('.ask').addEventListener('click', () => {
+      const text = quoteHost.dataset.sveQuote || '';
+      if (text) appendComposerText(text);
+      hideQuoteBar();
+    });
+    document.body.appendChild(quoteHost);
+    return quoteHost;
+  }
+
+  function hideQuoteBar() {
+    if (quoteHost) quoteHost.style.display = 'none';
+  }
+
+  /* a selection inside an answer is the only thing that arms the bar; the
+   * composer's own selection would fight the caret the reader just placed */
+  function showQuoteBar() {
+    const sel = window.getSelection();
+    if (!sel || sel.isCollapsed || !sel.rangeCount) return hideQuoteBar();
+    const node = sel.getRangeAt(0).commonAncestorContainer;
+    const inAnswer = node.nodeType === Node.TEXT_NODE
+      ? (node.parentElement && node.parentElement.closest('.sarvam-markdown--response'))
+      : (node.closest && node.closest('.sarvam-markdown--response'));
+    const text = sel.toString().replace(/\s+/g, ' ').trim();
+    if (!inAnswer || !text) return hideQuoteBar();
+
+    const bar = ensureQuoteBar();
+    if (!bar) return;
+    const rect = sel.getRangeAt(0).getBoundingClientRect();
+    bar.dataset.sveQuote = text.split('\n').map(l => '> ' + l).join('\n').replace(/\n{2,}/g, '\n> \n');
+    const wrap = bar.shadowRoot && bar.shadowRoot.querySelector('.wrap');
+    const bw = wrap ? wrap.offsetWidth : 200;
+    const bh = wrap ? wrap.offsetHeight : 28;
+    bar.style.left = Math.round(Math.max(8, Math.min(rect.right - bw / 2, window.innerWidth - bw - 8))) + 'px';
+    bar.style.top = Math.round(Math.max(8, rect.bottom + 6)) + 'px';
+    bar.style.display = '';
+    const label = bar.shadowRoot && bar.shadowRoot.querySelector('.quote');
+    if (label) label.textContent = text.length > 40 ? text.slice(0, 40) + '…' : text;
+  }
+
+  function onSelectionEnd() {
+    /* the selection is final only after mouseup/keyup settles */
+    window.setTimeout(showQuoteBar, 0);
+  }
+
   /* ---------------- winter snowfall ---------------- */
 
   /* Three composited layers under #sve-snow, styled by theme.css. The element
@@ -1097,8 +1315,9 @@
       applyAll();
     }
 
-    await Promise.all([loadSettings(), loadBookmarks()]);
+    await Promise.all([loadSettings(), loadBookmarks(), loadDrafts()]);
     applyAll();
+    startDraftWatch();
 
     /* The SPA may hydrate and rewrite the class after us. */
     new MutationObserver(() => { reassert(); }).observe(root, { attributes: true, attributeFilter: ['class'] });
@@ -1130,6 +1349,17 @@
      * the same reason. */
     window.addEventListener('keydown', onNavKey, true);
     window.addEventListener('keydown', onKey, true);
+    /* the keydown/keyup listeners are registered at the top of this script,
+     * before the storage await — see the note there. */
+    /* the composer is the only text the reader types into here, and its input
+     * events bubble, so one listener covers every draft save */
+    document.addEventListener('input', e => {
+      const t = e.target;
+      if (t && t.closest && t.closest('.indus-composer')) scheduleDraftSave();
+    }, true);
+    /* quote reply arms on a finished selection inside an answer */
+    document.addEventListener('mouseup', onSelectionEnd, true);
+    document.addEventListener('keyup', onSelectionEnd, true);
     document.addEventListener('visibilitychange', syncSnowPlayback);
 
     /* code blocks and answers stream in; rescan when the DOM changes — the
@@ -1154,6 +1384,11 @@
         const turn = turnsCache.find(t => t.id === msg.key);
         if (turn) jumpToEl(turn.el);
         sendResponse({ ok: Boolean(turn) });
+        return true;
+      }
+      /* a snippet inserted from the popup lands in the composer of the open tab */
+      if (msg?.type === 'SVE_INSERT_TEXT') {
+        sendResponse({ ok: insertComposerText(String(msg.text || '')) });
         return true;
       }
     });

@@ -723,6 +723,134 @@ try {
   await waitState(ws, s => s.theme && s.fab, 20000);
   await sleep(600);
 
+  /* 3f. Composer — drafts, snippets, quote reply, send key.
+   *
+   * The live sweep proved Indus saves nothing you type: a marker in the
+   * composer is gone after a reload, with no draft keys in storage. These
+   * checks drive the real popup and the real page, and the storage read comes
+   * from the popup page (a content-script world has chrome.storage, the
+   * fixture page's main world does not). */
+  const composerState = async () => {
+    await sleep(400);
+    return evalJson(ws, `JSON.stringify((() => {
+      const ed = document.querySelector('.composer.tiptap.ProseMirror, .indus-composer [contenteditable="true"]');
+      const quote = document.getElementById('sve-quote-host');
+      return {
+        text: ed ? (ed.textContent || '') : null,
+        inner: ed ? (ed.innerText || '') : null,
+        paras: ed ? [...ed.querySelectorAll('p')].map(p => p.textContent) : null,
+        hasBr: ed ? /<br/i.test(ed.innerHTML || '') : null,
+        quoteOpen: !!quote && getComputedStyle(quote).display !== 'none'
+      };
+    })())`);
+  };
+  const draftMap = async () => {
+    const { result } = await rpc(popupWs, 'Runtime.evaluate', {
+      expression: `new Promise(res => chrome.storage.local.get('sve:drafts', v => res(v['sve:drafts'] || {})))`,
+      returnByValue: true, awaitPromise: true,
+    });
+    return result?.value ?? null;
+  };
+  const pageEval = expression => rpc(ws, 'Runtime.evaluate', { expression, returnByValue: true });
+
+  /* ---- drafts: typed text survives a reload ---- */
+  await pageEval(`(() => {
+    const ed = document.querySelector('.composer.tiptap.ProseMirror');
+    ed.focus();
+    const sel = window.getSelection();
+    sel.selectAllChildren(ed);
+    document.execCommand('insertText', false, 'draft line one');
+    document.execCommand('insertText', false, '\\n');
+    document.execCommand('insertText', false, 'draft line two');
+    return 'typed';
+  })()`);
+  await sleep(1100);
+  /* the fixture tab is backgrounded behind the popup tab here, and Chrome
+   * throttles background timers, so the 600ms debounce can land late — poll
+   * for the write instead of assuming it happened in a fixed wait */
+  let draftsNow = null;
+  for (let i = 0; i < 20; i++) {
+    draftsNow = await draftMap();
+    if (draftsNow && draftsNow['/']) break;
+    await sleep(700);
+  }
+  expect('a typed draft reaches storage', Boolean(draftsNow && draftsNow['/']), draftsNow && Object.keys(draftsNow));
+  expect('the draft keeps its line breaks', (draftsNow && draftsNow['/'] && draftsNow['/'].text) === 'draft line one\ndraft line two', draftsNow && draftsNow['/'] && draftsNow['/'].text);
+
+  await rpc(ws, 'Page.reload', { ignoreCache: true });
+  const backAfterReload = await waitState(ws, s => s.theme && s.fab, 20000);
+  await sleep(3200); /* the restore waits for a settled, empty composer */
+  const restoredDraft = await composerState();
+  expect('the draft comes back after a reload', (restoredDraft.inner || '').replace(/\n+$/, '') === 'draft line one\ndraft line two', restoredDraft.inner);
+
+  /* an emptied composer clears its draft — that is what makes "send" work
+   * without hooking the app's send flow */
+  await pageEval(`(() => { const ed = document.querySelector('.composer.tiptap.ProseMirror'); ed.focus(); const s = window.getSelection(); s.selectAllChildren(ed); return 'selected'; })()`);
+  await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyDown', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46, nativeVirtualKeyCode: 46 });
+  await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', key: 'Delete', code: 'Delete', windowsVirtualKeyCode: 46, nativeVirtualKeyCode: 46 });
+  await sleep(900);
+  let draftsCleared = await draftMap();
+  for (let i = 0; i < 20 && draftsCleared && draftsCleared['/']; i++) {
+    await sleep(700);
+    draftsCleared = await draftMap();
+  }
+  expect('clearing the composer clears the draft', !draftsCleared || !draftsCleared['/'], draftsCleared && Object.keys(draftsCleared));
+
+  /* ---- snippets: saved in the popup, inserted into the page ---- */
+  /* the popup is a tab of its own here, so bring the chat tab forward: the
+   * real popup reads the page behind it as the active tab */
+  await rpc(ws, 'Page.bringToFront');
+  await sleep(400);
+  await popupEval(`(() => {
+    document.getElementById('snipName').value = 'e2e snippet';
+    document.getElementById('snipBody').value = 'Explain binary search in one line.';
+    document.getElementById('snipSave').click();
+    return 'saved';
+  })()`);
+  await sleep(700);
+  const snipRows = await popupEval(`document.querySelectorAll('.snip').length`);
+  expect('a snippet can be saved from the popup', snipRows === 1, snipRows);
+  await popupEval(`(() => { const row = document.querySelector('.snip'); if (!row) return 'no-row'; row.querySelector('.ins').click(); return 'inserted'; })()`);
+  await sleep(800);
+  const inserted = await composerState();
+  expect('a snippet inserts into the open composer', /Explain binary search/.test(inserted.text || ''), inserted.text);
+
+  /* ---- quote reply ---- */
+  const selMade = await pageEval(`(() => {
+    const p = document.querySelector('.sarvam-markdown--response p');
+    if (!p) return 'no-p';
+    const r = document.createRange();
+    r.selectNodeContents(p);
+    const s = window.getSelection();
+    s.removeAllRanges();
+    s.addRange(r);
+    document.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+    return (p.textContent || '').slice(0, 30);
+  })()`);
+  await sleep(600);
+  const quoted = await composerState();
+  expect('a selection in an answer arms the quote chip', quoted.quoteOpen && selMade !== 'no-p', { selMade, quoteOpen: quoted.quoteOpen });
+  const quoteText = await pageEval(`(() => {
+    const h = document.getElementById('sve-quote-host');
+    const b = h && h.shadowRoot && h.shadowRoot.querySelector('.ask');
+    if (b) b.click();
+    return h ? h.dataset.sveQuote : null;
+  })()`);
+  await sleep(500);
+  const afterQuote = await composerState();
+  expect('the quote chip appends the quotation to the composer',
+    /Explain binary search[\s\S]*> /.test(afterQuote.text || ''), (afterQuote.text || '').slice(0, 60));
+
+  /* ---- the send key was built, then removed --------------------------------
+   * The setting could stop Enter in the fixture, but on the live app the
+   * message went out anyway: every interception was tried (preventDefault,
+   * stopPropagation on keydown and keyup, a flag for a re-rendered editor,
+   * and registration before the storage await so the app's own window
+   * listener could not run first). The send survived them all, which means
+   * the app's send is not on a key path a content script can reach. Rather
+   * than ship a control that works everywhere except where it matters, the
+   * feature was removed — see .opencode/context.md for the full record. */
+
   /* put the page back to its defaults for the screenshots below */
   await setSelect('codeFont', 'matter-mono');
   await setSelect('textFont', 'matter');

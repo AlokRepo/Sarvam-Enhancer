@@ -73,6 +73,32 @@
   </section>
 
   <section>
+    <h2>Composer</h2>
+    <label class="toggle">
+      <span>Save drafts</span>
+      <input id="saveDrafts" type="checkbox">
+      <i class="track" aria-hidden="true"></i>
+    </label>
+    <p class="hint">Drafts are kept per chat in this browser (<code>chrome.storage.local</code>) — the
+      sync quota is 8&nbsp;KB per item, so a long prompt would fail to save silently there.</p>
+  </section>
+
+  <section>
+    <h2>Snippets</h2>
+    <div id="snippetList" class="snippets"></div>
+    <div class="snip-edit">
+      <input id="snipName" type="text" placeholder="Name" maxlength="60" aria-label="Snippet name">
+      <textarea id="snipBody" rows="3" placeholder="Prompt body — use {{placeholders}} for the bits you fill in." aria-label="Snippet body"></textarea>
+      <div class="row">
+        <button id="snipSave" type="button" class="ghost">Save snippet</button>
+        <span id="snipHint" class="muted"></span>
+      </div>
+    </div>
+    <p class="hint"><b>Insert</b> puts the snippet into the composer of the open Indus tab; any
+      <code>{{placeholder}}</code> is asked for first.</p>
+  </section>
+
+  <section>
     <h2>Code</h2>
     <div class="row">
       <label for="size">Font size</label>
