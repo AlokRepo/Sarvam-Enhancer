@@ -84,13 +84,50 @@ html[data-sve-theme] pre span[style*="--sdm-c: #f6f8fa" i] {
 }
 
 /* ---------- reading comfort ---------- */
+
+/* Indus picks its typefaces from two custom properties of its own:
+ *   --tatva-family-matter  prose, headings, the whole UI
+ *   --tatva-family-mono    pre, code, kbd, samp and the inline-code chips
+ * Overriding the variables reaches every surface at once. A rule that only
+ * targeted `pre` left the `code` element inside it on the app's font, because
+ * `code` carries its own `font-family` declaration and never inherits it.
+ * `!important` is deliberate: it beats an inline custom property on <html>. */
+html[data-sve-theme] {
+  --tatva-family-mono: var(--sve-code-font, "Matter Mono", "Sarvam Indic", ui-monospace, monospace) !important;
+  --tatva-family-matter: var(--sve-text-font, "Matter", "Sarvam Indic", system-ui, sans-serif) !important;
+}
+
 html[data-sve-theme] [data-streamdown="code-block-body"] pre {
   font-size: var(--sve-code-size, 13px) !important;
   line-height: 1.6 !important;
-  font-family: var(--sve-code-font, Menlo, Monaco, Consolas, "Liberation Mono", monospace) !important;
+  font-family: var(--sve-code-font, "Matter Mono", "Sarvam Indic", ui-monospace, monospace) !important;
 }
 
-/* reading width — applies to the markdown container that wraps responses */
+/* the code element inside the pre carries its own font-family rule, so it
+ * needs the family stated here too — otherwise the block renders in the
+ * app's mono font while the pre reports the chosen one. */
+html[data-sve-theme] [data-streamdown="code-block-body"] pre code,
+html[data-sve-theme] [data-streamdown="code-block-body"] pre code span {
+  font-family: inherit !important;
+}
+
+/* prose size — the app hardcodes 16px on .sarvam-markdown and its <p>, and a
+ * fixed 1.5rem line-height would crowd a larger face, so the leading is
+ * unitless and follows the size. */
+html[data-sve-theme] .sarvam-markdown,
+html[data-sve-theme] .sarvam-markdown p,
+html[data-sve-theme] .sarvam-markdown [data-streamdown="list-item"] {
+  font-size: var(--sve-text-size, 16px) !important;
+  line-height: 1.5 !important;
+}
+
+/* reading width — the chat column is capped by `max-w-[720px]`, so setting a
+ * max-width on the markdown inside it changes nothing on the wide presets.
+ * The composer has its own 720px column, so that one is left alone. */
+html[data-sve-theme] .max-w-\[720px\]:not(:has(.indus-composer)) {
+  max-width: var(--sve-reading-width, 720px) !important;
+}
+
 html[data-sve-theme] .sarvam-markdown,
 html[data-sve-theme] .sarvam-markdown--response {
   max-width: var(--sve-reading-width, 720px) !important;

@@ -94,6 +94,31 @@ check('near snow layer keeps its bokeh blur', /filter\s*:\s*blur\(/.test(snowNea
 check('snow layer raster stays near one viewport',
   !/height:\s*300%/.test(snowBase) && !/top:\s*-100%/.test(snowBase));
 
+/* Typography invariants. Indus picks both typefaces from two custom
+ * properties of its own, and `code` carries its own font-family rule, so a
+ * style aimed only at `pre` never reaches the rendered text. The e2e proves
+ * the behaviour; these keep the declaration from being dropped silently. */
+check('the app mono font variable is overridden',
+  /--tatva-family-mono:\s*var\(--sve-code-font/.test(themeCss));
+check('the app prose font variable is overridden',
+  /--tatva-family-matter:\s*var\(--sve-text-font/.test(themeCss));
+check('the code element inherits the chosen code font',
+  /pre code[^{]*\{[^}]*font-family:\s*inherit/.test(themeCss));
+check('prose size is driven by a custom property',
+  /--sve-text-size/.test(themeCss));
+check('reading width overrides the 720px chat column',
+  /max-w-\\\[720px\\\]/.test(themeCss));
+
+/* the popup must expose every typography control the content script reads */
+const popupJs = readFileSync(join(root, 'src/popup.js'), 'utf8');
+const contentJs = readFileSync(join(root, 'src/content.js'), 'utf8');
+for (const id of ['codeFont', 'textFont', 'textSize', 'readingWidth', 'lineNumbers']) {
+  check(`popup control exists: #${id}`, popupHtml.includes(`id="${id}"`));
+  check(`popup reads #${id}`, popupJs.includes(`$('${id}')`));
+}
+check('content script keeps a text font table', /TEXT_FONTS/.test(contentJs));
+check('content script keeps a code font table', /CODE_FONTS/.test(contentJs));
+
 if (failures.length) {
   console.log(`\n${failures.length} manifest failure(s) across ${checks} checks`);
   for (const f of failures) console.log('  ✗ ' + f);

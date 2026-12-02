@@ -12,8 +12,35 @@
     showFab: true,
     snow: 'light',
     readingWidth: 'default',
-    codeFont: 'menlo',
-    showLineNumbers: false
+    codeFont: 'matter-mono',
+    showLineNumbers: false,
+    textSize: 16,
+    textFont: 'matter'
+  };
+
+  /* Indus drives every typeface through two of its own custom properties:
+   * `--tatva-family-matter` (prose and the whole UI) and
+   * `--tatva-family-mono` (pre, code, kbd, samp and the inline-code chips).
+   * Overriding those two variables is what makes a font choice reach every
+   * surface; targeting `pre` alone leaves the `code` element inside it on
+   * the app's own font, because `code` has its own `font-family` rule and so
+   * never inherits from `pre`. */
+  const CODE_FONTS = {
+    'matter-mono': '"Matter Mono", "Sarvam Indic", ui-monospace, monospace',
+    menlo: 'Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+    monaco: 'Monaco, Menlo, Consolas, "Liberation Mono", monospace',
+    consolas: 'Consolas, Menlo, Monaco, "Liberation Mono", monospace',
+    cascadia: '"Cascadia Code", Consolas, ui-monospace, monospace',
+    jetbrains: '"JetBrains Mono", "Cascadia Code", Consolas, ui-monospace, monospace',
+    'sarvam-indic': '"Sarvam Indic", ui-monospace, monospace'
+  };
+
+  const TEXT_FONTS = {
+    matter: '"Matter", "Sarvam Indic", system-ui, sans-serif',
+    indic: '"Sarvam Indic", "Matter", system-ui, sans-serif',
+    system: 'system-ui, -apple-system, "Segoe UI", Roboto, sans-serif',
+    serif: 'Georgia, "Times New Roman", Times, serif',
+    mono: '"Matter Mono", ui-monospace, monospace'
   };
 
   /* Snow is a four-way setting, not a checkbox: Off / Frost only / Light /
@@ -62,7 +89,9 @@
         snow: normSnow(settings.snow),
         readingWidth: settings.readingWidth,
         codeFont: settings.codeFont,
-        showLineNumbers: settings.showLineNumbers
+        showLineNumbers: settings.showLineNumbers,
+        textSize: settings.textSize,
+        textFont: settings.textFont
       }));
     } catch (_) {}
   }
@@ -125,7 +154,8 @@
     root.style.setProperty('--sve-code-size', size + 'px');
     root.dataset.sveWrap = settings.wrap ? '1' : '0';
 
-    /* reading width — applies to the markdown container */
+    /* reading width — the chat column carries `max-w-[720px]`, so the width
+     * has to be set there, not only on the markdown inside it. */
     const widthMap = {
       narrow: '640px',
       default: '720px',
@@ -134,14 +164,15 @@
     };
     root.style.setProperty('--sve-reading-width', widthMap[settings.readingWidth] || widthMap.default);
 
-    /* code font family */
-    const fontMap = {
-      menlo: 'Menlo, Monaco, Consolas, "Liberation Mono", monospace',
-      monaco: 'Monaco, Menlo, Consolas, "Liberation Mono", monospace',
-      consolas: 'Consolas, Menlo, Monaco, "Liberation Mono", monospace',
-      'sarvam-indic': '"Sarvam Indic", Menlo, Monaco, Consolas, monospace'
-    };
-    root.style.setProperty('--sve-code-font', fontMap[settings.codeFont] || fontMap.menlo);
+    /* typefaces — Indus reads both from custom properties, so the whole app
+     * (prose, UI, code blocks, inline chips, composer) follows these two. */
+    root.style.setProperty('--sve-code-font', CODE_FONTS[settings.codeFont] || CODE_FONTS['matter-mono']);
+    root.style.setProperty('--sve-text-font', TEXT_FONTS[settings.textFont] || TEXT_FONTS.matter);
+
+    /* prose size — the app hardcodes 16px on .sarvam-markdown and its <p>,
+     * so the setting is applied to those rules directly. */
+    const textSize = Math.min(22, Math.max(13, Number(settings.textSize) || 16));
+    root.style.setProperty('--sve-text-size', textSize + 'px');
   }
 
   function applyAll() {

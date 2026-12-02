@@ -29,9 +29,14 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
 
 ### Using it
 
-- **Toolbar popup** — theme grid, code font size (11–18px), soft-wrap, floating button.
-- **Reading comfort** — reading width (narrow 640px / default 720px / wide 1200px / full),
-  code font family (Menlo / Monaco / Consolas / Sarvam Indic), line numbers toggle.
+- **Toolbar popup** — theme grid, code font size (11–18px), soft-wrap, line numbers, floating button.
+- **Reading section** — text size (13–22px), text font (Matter / Sarvam Indic / System UI / Serif /
+  Monospace) and reading width (narrow 640px / default 720px / wide 1200px / full).
+- **Code font** — Matter Mono (the app default), Menlo, Monaco, Consolas, Cascadia Code,
+  JetBrains Mono or Sarvam Indic. The choice reaches **every** code surface in the app: code
+  blocks, inline code chips, the composer and the Token Factory playground.
+- **Text font** — the same reach for prose: chat answers, headings, the sidebar, buttons and the
+  composer all follow it.
 - **Conversation export** — one-click Markdown export (copies to clipboard + downloads `.md`).
 - **Settings portability** — export/import all settings as JSON.
 - **Floating button** — same theme list without leaving the page.
@@ -126,6 +131,13 @@ names lose their colour; collapsing `#22863A` onto strings makes YAML keys read 
 (`--background`, `--foreground`, `--card`, …) plus Sarvam's `--tatva-*` RGB triplets.
 Setting those under `html[data-sve-theme="…"]` re-skins the entire app without touching
 components.
+
+**Typefaces, same idea.** Indus reads its two typefaces from custom properties too:
+`--tatva-family-matter` (prose and the whole UI) and `--tatva-family-mono` (`pre`, `code`,
+`kbd`, `samp` and the inline-code chips). The extension overrides those two variables, which
+is why one font choice reaches every surface. A rule aimed only at `pre` does not: the `code`
+element inside it carries its own `font-family` declaration and never inherits, so the block
+reported the chosen font while the text stayed on the app's.
 
 **Shiki remapping.** Six code colours per theme are mapped onto the known GitHub-Light
 palette by overriding `--sdm-c` / `--shiki-dark` on inline-style-matched spans. A custom

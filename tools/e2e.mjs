@@ -377,6 +377,80 @@ try {
   expect('heavy snow raises the strength', snow.heavy?.present && snow.heavy?.strength === 'heavy', snow.heavy?.strength);
   expect('snowfall leaves with the winter theme', Boolean(!snow.otherTheme?.present) && snow.otherTheme?.theme === 'nord', snow.otherTheme?.theme);
 
+  /* 3b. Typography settings must reach every surface they name.
+   *
+   * The app reads its typefaces from two custom properties
+   * (--tatva-family-matter, --tatva-family-mono) and carries its own
+   * `code { font-family: ... }` rule, so a style aimed only at `pre` leaves
+   * the rendered text on the app's font. These checks drive the real popup and
+   * then read the computed styles of the elements a reader actually sees. */
+  const setSelect = (id, value) => popupEval(
+    `(() => { const s = document.querySelector('#${id}'); if (!s) return 'missing'; s.value = ${JSON.stringify(value)}; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
+  const setRange = (id, value) => popupEval(
+    `(() => { const s = document.querySelector('#${id}'); if (!s) return 'missing'; s.value = ${JSON.stringify(String(value))}; s.dispatchEvent(new Event('change', { bubbles: true })); return s.value; })()`);
+
+  const typeState = async () => {
+    await sleep(600);
+    return evalJson(ws, `JSON.stringify((() => {
+      const pre = document.querySelector('pre');
+      const code = pre && pre.querySelector('code');
+      const chip = document.querySelector('[data-streamdown="inline-code"]');
+      const md = document.querySelector('.sarvam-markdown--response');
+      const p = md && md.querySelector('p');
+      const column = [...document.querySelectorAll('div')].find(d => {
+        const c = (d.className || '').toString();
+        return c.indexOf('max-w-[720px]') !== -1 && !d.querySelector('.indus-composer');
+      });
+      const composerColumn = [...document.querySelectorAll('div')].find(d => {
+        const c = (d.className || '').toString();
+        return c.indexOf('max-w-[720px]') !== -1 && !!d.querySelector('.indus-composer');
+      });
+      const ff = el => el ? getComputedStyle(el).fontFamily : null;
+      return {
+        preFont: ff(pre),
+        codeFont: ff(code),
+        chipFont: ff(chip),
+        proseFont: ff(md),
+        paraFont: ff(p),
+        paraSize: p ? getComputedStyle(p).fontSize : null,
+        proseSize: md ? getComputedStyle(md).fontSize : null,
+        columnMax: column ? getComputedStyle(column).maxWidth : null,
+        columnWidth: column ? Math.round(column.getBoundingClientRect().width) : null,
+        composerMax: composerColumn ? getComputedStyle(composerColumn).maxWidth : null,
+        bodyFont: getComputedStyle(document.body).fontFamily
+      };
+    })())`);
+  };
+
+  await setSelect('codeFont', 'consolas');
+  const mono = await typeState();
+  expect('code font reaches the pre element', /consolas/i.test(mono?.preFont || ''), mono?.preFont);
+  expect('code font reaches the code element inside it', /consolas/i.test(mono?.codeFont || ''), mono?.codeFont);
+  expect('code font reaches the inline code chip', /consolas/i.test(mono?.chipFont || ''), mono?.chipFont);
+
+  await setSelect('textFont', 'serif');
+  const serif = await typeState();
+  expect('text font reaches the prose', /georgia/i.test(serif?.proseFont || ''), serif?.proseFont);
+  expect('text font reaches the paragraphs', /georgia/i.test(serif?.paraFont || ''), serif?.paraFont);
+  expect('text font reaches the app shell', /georgia/i.test(serif?.bodyFont || ''), serif?.bodyFont);
+
+  await setRange('textSize', '20');
+  const big = await typeState();
+  expect('text size reaches the prose', big?.proseSize === '20px', big?.proseSize);
+  expect('text size reaches the paragraphs', big?.paraSize === '20px', big?.paraSize);
+
+  await setRange('readingWidth', '2');
+  const wide = await typeState();
+  expect('reading width widens the chat column', wide?.columnMax === '1200px', `${wide?.columnMax} (${wide?.columnWidth}px)`);
+  expect('reading width leaves the composer column alone', wide?.composerMax === '720px', wide?.composerMax);
+
+  /* put the page back to its defaults for the screenshots below */
+  await setSelect('codeFont', 'matter-mono');
+  await setSelect('textFont', 'matter');
+  await setRange('textSize', '16');
+  await setRange('readingWidth', '1');
+  await typeState();
+
   popupWs.close();
 
   /* 4. Alt+Shift+D flips the theme through the real key handler */

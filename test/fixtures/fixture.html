@@ -11,6 +11,9 @@
     --tatva-content-primary: 20 20 20; --tatva-content-secondary: 82 82 82;
     --tatva-content-tertiary: 153 153 153; --tatva-content-quaternary: 179 179 179;
     --tatva-surface-primary: 245 245 245; --tatva-border-primary: 230 230 230;
+    /* the two typeface variables the live app drives every font from */
+    --tatva-family-matter: "Matter", "Sarvam Indic", system-ui, sans-serif;
+    --tatva-family-mono: "Matter Mono", "Sarvam Indic", ui-monospace, monospace;
   }
   html.dark {
     --background: 0 0% 7%; --foreground: 0 0% 89%; --card: 0 0% 14%;
@@ -20,13 +23,23 @@
     --tatva-content-tertiary: 100 100 100; --tatva-content-quaternary: 66 66 66;
     --tatva-surface-primary: 18 18 18; --tatva-border-primary: 52 52 52;
   }
+  /* --- copied verbatim from the app's CDN chunks -----------------------------
+     These are the rules that decide the typography. `code` carries its own
+     font-family, so a rule on `pre` alone never reaches the rendered text. */
+  code, kbd, samp, pre { font-family: var(--tatva-family-mono); font-size: 1em; }
   body { margin: 0; font: 14px/1.55 system-ui, sans-serif;
+         font-family: var(--tatva-family-matter);
          background: rgb(var(--tatva-surface-primary)); color: rgb(var(--tatva-content-primary)); }
+  .max-w-\[720px\] { max-width: 720px; }
+  .sarvam-markdown { font-family: var(--tatva-family-matter); font-size: 16px; line-height: 1.5rem; }
+  .sarvam-markdown p { font-family: var(--tatva-family-matter); font-size: 16px; line-height: 1.5rem; }
+  .sarvam-markdown [data-streamdown="inline-code"] { font-family: var(--tatva-family-mono); font-size: .875rem; }
+  /* -------------------------------------------------------------------------- */
   .shell { display: flex; min-height: 100vh; }
   aside { width: 190px; padding: 16px; background: rgb(var(--tatva-background-primary));
           border-right: 1px solid rgb(var(--tatva-border-primary)); }
   aside b { display: block; margin-bottom: 12px; }
-  main { flex: 1; padding: 24px; max-width: 720px; }
+  main { flex: 1; padding: 24px; }
   .ts { color: rgb(var(--tatva-content-tertiary)); font-size: 11px; }
   .disc { color: rgb(var(--tatva-content-quaternary)); font-size: 11px; margin-top: 4px; }
   .composer { margin-top: 22px; padding: 10px 12px; border-radius: 10px;
@@ -39,7 +52,7 @@
          color: rgb(var(--muted-foreground)); font-family: ui-monospace, monospace; }
   .bdy { overflow-x: auto; border-radius: 6px; border: 1px solid rgb(var(--tatva-border-primary));
          background: hsl(var(--background)); padding: 14px; }
-  pre { margin: 0; font: 13px/1.6 ui-monospace, monospace; }
+  pre { margin: 0; line-height: 1.6; }
   /* mirrors the app's utilities: color: var(--sdm-c) / dark:var(--shiki-dark) */
   pre span[style*="--sdm-c"] { color: var(--sdm-c, inherit); }
   html.dark pre span[style*="--sdm-c"] { color: var(--shiki-dark, var(--sdm-c, inherit)); }
@@ -49,23 +62,37 @@
 <div class="shell">
   <aside><b>Cowork</b>New chat<br>Connectors<br>Skills<br>Agents<br>Knowledge base</aside>
   <main>
-    <p>Here is a compact and reasonably fast version.</p>
+    <!-- the composer has its own 720px column, exactly as in the app -->
+    <div class="mx-auto flex w-full max-w-[720px] flex-col gap-tatva-6">
+      <div class="indus-composer w-full">
+        <div class="composer">Ask anything...</div>
+      </div>
+    </div>
 
-    <div class="my-4" data-language="python" data-streamdown="code-block">
-      <div class="hdr" data-language="python" data-streamdown="code-block-header"><span>python</span></div>
-      <div class="bdy" data-language="python" data-streamdown="code-block-body">
+    <!-- the chat column is the one capped at 720px -->
+    <div class="flex flex-col gap-tatva-16 mx-auto w-full max-w-[720px] px-0 pb-tatva-28">
+      <div class="group flex w-full max-w-[95%] flex-col gap-tatva-4 is-assistant indus-msg-contain">
+        <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--response">
+          <p>Here is a compact and reasonably fast version.</p>
+
+          <div class="my-4" data-language="python" data-streamdown="code-block">
+            <div class="hdr" data-language="python" data-streamdown="code-block-header"><span>python</span></div>
+            <div class="bdy" data-language="python" data-streamdown="code-block-body">
 <pre class="language-python" style="--sdm-bg: transparent; --sdm-fg: inherit;"><code><span style="--sdm-c: #D73A49; --shiki-dark: #D73A49;">import</span><span style="--sdm-c: #24292E; --shiki-dark: #24292E;"> math</span>
 <span style="--sdm-c: #E36209; --shiki-dark: #E36209;">value</span><span style="--sdm-c: #22863A; --shiki-dark: #22863A;">key</span><span style="--sdm-c: #B31D28; --shiki-dark: #B31D28;">-removed</span><span style="--sdm-c: #032F62; --shiki-dark: #032F62;">"""doc"""</span>
 <!-- token classes mirror the app's Tailwind utilities: colour: var(--sdm-c) / dark:var(--shiki-dark) -->
 <span style="--sdm-c: #6A737D; --shiki-dark: #6A737D;"># trial division up to sqrt(n)</span>
 <span style="--sdm-c: #D73A49; --shiki-dark: #D73A49;">def</span><span style="--sdm-c: #6F42C1; --shiki-dark: #6F42C1;"> is_prime</span><span style="--sdm-c: #24292E; --shiki-dark: #24292E;">(n: </span><span style="--sdm-c: #005CC5; --shiki-dark: #005CC5;">int</span><span style="--sdm-c: #24292E; --shiki-dark: #24292E;">):</span>
 <span style="--sdm-c: #24292E; --shiki-dark: #24292E;">    </span><span style="--sdm-c: #032F62; --shiki-dark: #032F62;">"""Return True if n is prime."""</span></code></pre>
+            </div>
+          </div>
+
+          <p>Inline <code data-streamdown="inline-code">sqrt(n)</code> works too.</p>
+        </div>
+        <div class="ts">21:13</div>
+        <div class="disc">AI can make mistakes. Please double-check responses.</div>
       </div>
     </div>
-
-    <div class="ts">21:13</div>
-    <div class="disc">AI can make mistakes. Please double-check responses.</div>
-    <div class="composer">Ask anything...</div>
   </main>
 </div>
 </body>

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'menlo', showLineNumbers: false };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter' };
   const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
   const READING_WIDTHS = ['narrow', 'default', 'wide', 'full'];
   const normSnow = v => (v === true ? 'light' : v === false ? 'off' : SNOW_MODES.includes(v) ? v : 'light');
@@ -18,6 +18,9 @@
   const sizeOut = $('sizeOut');
   const readingWidth = $('readingWidth');
   const widthOut = $('widthOut');
+  const textSize = $('textSize');
+  const textSizeOut = $('textSizeOut');
+  const textFont = $('textFont');
   const codeFont = $('codeFont');
   const wrap = $('wrap');
   const lineNumbers = $('lineNumbers');
@@ -85,7 +88,10 @@
     const widthLabels = ['Narrow (640px)', 'Default (720px)', 'Wide (1200px)', 'Full (100%)'];
     widthOut.textContent = widthLabels[widthIdx] || widthLabels[1];
 
-    codeFont.value = settings.codeFont || 'menlo';
+    textSize.value = settings.textSize || 16;
+    textSizeOut.textContent = (settings.textSize || 16) + 'px';
+    textFont.value = settings.textFont || 'matter';
+    codeFont.value = settings.codeFont || 'matter-mono';
 
     wrap.checked = !!settings.wrap;
     lineNumbers.checked = !!settings.showLineNumbers;
@@ -122,6 +128,12 @@
   });
   readingWidth.addEventListener('change', () => save({ readingWidth: READING_WIDTHS[readingWidth.value] }));
 
+  textSize.addEventListener('input', () => {
+    textSizeOut.textContent = textSize.value + 'px';
+  });
+  textSize.addEventListener('change', () => save({ textSize: Number(textSize.value) }));
+
+  textFont.addEventListener('change', () => save({ textFont: textFont.value }));
   codeFont.addEventListener('change', () => save({ codeFont: codeFont.value }));
 
   wrap.addEventListener('change', () => save({ wrap: wrap.checked }));

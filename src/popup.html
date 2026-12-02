@@ -24,6 +24,32 @@
   </section>
 
   <section>
+    <h2>Reading</h2>
+    <div class="row">
+      <label for="textSize">Text size</label>
+      <output id="textSizeOut">16px</output>
+    </div>
+    <input id="textSize" type="range" min="13" max="22" step="1" value="16">
+
+    <div class="row">
+      <label for="textFont">Text font</label>
+      <select id="textFont" aria-label="Text font family">
+        <option value="matter">Matter (default)</option>
+        <option value="indic">Sarvam Indic</option>
+        <option value="system">System UI</option>
+        <option value="serif">Serif</option>
+        <option value="mono">Monospace</option>
+      </select>
+    </div>
+
+    <div class="row">
+      <label for="readingWidth">Reading width</label>
+      <output id="widthOut" class="muted">Default</output>
+    </div>
+    <input id="readingWidth" type="range" min="0" max="3" step="1" value="1" aria-label="Reading width: narrow, default, wide, full">
+  </section>
+
+  <section>
     <h2>Code</h2>
     <div class="row">
       <label for="size">Font size</label>
@@ -32,17 +58,14 @@
     <input id="size" type="range" min="11" max="18" step="1" value="13">
 
     <div class="row">
-      <label for="readingWidth">Reading width</label>
-      <output id="widthOut" class="muted">Default</output>
-    </div>
-    <input id="readingWidth" type="range" min="0" max="3" step="1" value="1" aria-label="Reading width: narrow, default, wide, full">
-
-    <div class="row">
       <label for="codeFont">Code font</label>
       <select id="codeFont" aria-label="Code font family">
+        <option value="matter-mono">Matter Mono (default)</option>
         <option value="menlo">Menlo</option>
         <option value="monaco">Monaco</option>
         <option value="consolas">Consolas</option>
+        <option value="cascadia">Cascadia Code</option>
+        <option value="jetbrains">JetBrains Mono</option>
         <option value="sarvam-indic">Sarvam Indic</option>
       </select>
     </div>
