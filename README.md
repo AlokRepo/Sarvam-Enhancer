@@ -30,6 +30,10 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
 ### Using it
 
 - **Toolbar popup** — theme grid, code font size (11–18px), soft-wrap, floating button.
+- **Reading comfort** — reading width (narrow 640px / default 720px / wide 1200px / full),
+  code font family (Menlo / Monaco / Consolas / Sarvam Indic), line numbers toggle.
+- **Conversation export** — one-click Markdown export (copies to clipboard + downloads `.md`).
+- **Settings portability** — export/import all settings as JSON.
 - **Floating button** — same theme list without leaving the page.
 - **`Alt`+`Shift`+`D`** — flip a theme to its light/dark twin.
 - **Auto (System)** is the default and follows your OS live. Settings persist in
