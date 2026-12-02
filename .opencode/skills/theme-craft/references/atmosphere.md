@@ -63,9 +63,16 @@ so the horizontal drift never exposes an edge. The layer's `--sve-shift` equals 
 
 Build the tile from `radial-gradient(<r> <r> at <x> <y>, color, transparent)` with
 6–10 dots per tile, not 12–15. Vary radii and offsets or the repeat reads as a lattice,
-and blur **every** depth slightly: sharp far/mid pinpoints are what turn a low-opacity
-field into a starfield. A dense field can pass every contrast ratio and still be
-exhausting to read under.
+and diffuse **every** depth: sharp far/mid pinpoints are what turn a low-opacity field
+into a starfield. A dense field can pass every contrast ratio and still be exhausting to
+read under.
+
+Diffuse with stops, not with `filter: blur()`. A multi-stop gradient
+(`.21, .13 30%, .063 62%, .017 85%, 0`) is a gaussian dot that costs nothing to animate;
+a blur on a viewport-sized moving layer is re-rastered as it moves. Measured on a fresh
+document, blurring the two wide layers dropped 20 of 99 frames in 2.5s of scrolling
+(p95 33ms); the same dots drawn with stops and no filter dropped 1. Keep one filter at
+most — the near layer over text — and only after tightening its raster (below).
 
 `pointer-events: none`, `aria-hidden="true"`, and `contain: strict` are not
 optional; they are what keep the decoration from becoming a bug.
@@ -246,10 +253,20 @@ matching block.
 - Three animated layers maximum. Each becomes a compositor layer.
 - `will-change: transform` on animated layers only; it costs memory everywhere it
   is applied.
-- A blurred layer rasterises at its own size. A 160%-viewport `blur(2px)` is fine on
-  a desktop GPU and worth testing on a low-end laptop; if in doubt, shrink the layer
-  rather than the blur.
+- **Size the layer to its motion, not to the screen.** A tile that falls one
+  `background-size` needs `top: calc(var(--sve-shift) * -1)` and
+  `height: calc(100% + var(--sve-shift))` — not `-100%`/`300%`. Three viewports of
+  raster per layer is memory, and it is re-raster work whenever anything invalidates
+  the layer.
+- **At most one blurred layer, and only after the geometry above.** Two filtered
+  full-width layers were the single biggest cost in this project: 20 of 99 frames
+  dropped per 2.5s of scroll, p95 33ms, on a fresh document. Removing the two wide
+  filters took it to 1 dropped frame. A blur is a per-frame raster cost on a moving
+  layer; gradient stops are free.
 - Never animate `filter`, `box-shadow`, `background-position`, `width`, `height`,
   `top`, or `left`.
 - Prefer `position: fixed` over `background-attachment: fixed` if scrolling starts
   to jank; the fixed pseudo-element is usually cheaper to composite.
+- Measure before and after: drive a real scroll with `requestAnimationFrame`,
+  record the deltas, and compare p95 and the count of frames over 20ms against the
+  same page with the effect switched off. A screenshot cannot show a dropped frame.

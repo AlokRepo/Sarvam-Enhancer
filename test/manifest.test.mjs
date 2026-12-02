@@ -73,6 +73,27 @@ for (const ref of [...popupHtml.matchAll(/(?:src|href)="([^"]+)"/g)].map(m => m[
 check('themes.generated.css is not duplicated in the manifest',
   cssOrder.filter(f => f.endsWith('themes.generated.css')).length === 1);
 
+/* Performance invariants for the snowfall overlay. The visual contract is
+ * audited by hand; these two are the properties that measurably turned a
+ * scroll into dropped frames (20 of 98 in 2.5s on a fresh document):
+ * a blur filter on either wide layer, and a 300%-tall raster. */
+const themeCss = readFileSync(join(root, 'src/theme.css'), 'utf8');
+const ruleBlock = sel => {
+  const i = themeCss.indexOf(sel);
+  if (i < 0) return '';
+  return themeCss.slice(i, themeCss.indexOf('}', i));
+};
+const snowFar = ruleBlock('#sve-snow .sve-layer.far');
+const snowMid = ruleBlock('#sve-snow .sve-layer.mid');
+const snowNear = ruleBlock('#sve-snow .sve-layer.near');
+const snowBase = ruleBlock('#sve-snow .sve-layer {');
+check('snow depth layers are all present', Boolean(snowFar && snowMid && snowNear && snowBase));
+check('wide snow layers diffuse without a blur filter',
+  !/filter\s*:/.test(snowFar) && !/filter\s*:/.test(snowMid));
+check('near snow layer keeps its bokeh blur', /filter\s*:\s*blur\(/.test(snowNear));
+check('snow layer raster stays near one viewport',
+  !/height:\s*300%/.test(snowBase) && !/top:\s*-100%/.test(snowBase));
+
 if (failures.length) {
   console.log(`\n${failures.length} manifest failure(s) across ${checks} checks`);
   for (const f of failures) console.log('  ✗ ' + f);

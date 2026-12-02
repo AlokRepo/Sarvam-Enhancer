@@ -119,6 +119,13 @@ What `vars()` does not fix, and therefore what you own:
   It was legible in a screenshot and would have been annoying within a week. Fix was
   `opacity: .5` plus `filter: blur(2px)`: bokeh is the correct depth cue *and* a soft
   dot damages a glyph less than a hard one. Any particle layer gets this treatment.
+- **Blurring every layer.** The obvious way to make a soft field is `filter: blur()`
+  on all three depths — and it costs frames. Two blurred, 300%-tall, full-width layers
+  dropped 20 of 99 frames while scrolling a fresh document (p95 33ms). Multic-stop
+  gradients diffuse for free; keep at most the one blur that sits over text, and only
+  after the layer raster is one viewport tall. Frame pacing is measured with
+  `requestAnimationFrame` against the same page with the effect off, never judged by
+  eye.
 - **The invisible accent.** Winter's ice cyan only reached selection states at
   first, so the UI read as monochrome navy. `:focus-visible` and active nav items
   are where an accent earns its keep.

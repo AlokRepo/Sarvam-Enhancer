@@ -115,17 +115,19 @@ html[data-sve-theme] :not(pre) > code {
    Winter Special — snowfall, frost and aurora
    --------------------------------------------------------------------------
    Everything here is scoped to html[data-sve-theme="winter-special"] and to
-   #sve-snow, so no other theme pays a cent for it. Two deliberate choices:
+   #sve-snow, so no other theme pays a cent for it. Three deliberate choices:
 
    - No backdrop-filter on app elements. Indus can hold a dozen code panes, and
      one backdrop layer per pane is the kind of thing that turns a scroll into
      jank. The frost look is built from layered translucent gradients instead —
      visually close, free to composite.
    - Snow is three animated background layers, not three hundred elements.
-     Each tile's dots sit on a 50px lattice, so a horizontal shift that is a
-     multiple of 50px plus a vertical shift of exactly one tile loops with no
-     seam; the animation is a single transform per layer, so it runs on the
-     compositor and never touches layout.
+     Each layer is two transforms (gust on a wrapper, fall on the layer) and its
+     own raster, sized to the distance it actually travels rather than to three
+     viewports, so it runs on the compositor and never touches layout.
+   - Softness comes from gradient stops, not `filter: blur()`. A blur on a wide
+     moving layer is re-rastered as it moves; measured, that was 20 dropped
+     frames per 2.5s of scroll. See the layer rules below for the numbers.
    ========================================================================== */
 
 /* snow is above the app but never interactive, and it cannot disturb the
@@ -163,10 +165,18 @@ html[data-sve-theme] :not(pre) > code {
   to   { transform: translate3d(var(--sve-gust, 8px), 0, 0); }
 }
 
+/* The layer only has to outlive its own fall: it starts one tile height above
+ * the viewport and is one tile taller than the viewport, so the end of the
+ * animation still covers the bottom edge. The old geometry was `-100%/300%`,
+ * which rasterised three viewports of blurred pixels per layer for no visual
+ * gain — that is memory, and it is re-raster work every time a filter
+ * invalidates. */
 #sve-snow .sve-layer {
   position: absolute;
-  top: -100%;
-  height: 300%;
+  left: -40px;
+  right: -40px;
+  top: calc(var(--sve-shift, 0px) * -1);
+  height: calc(100% + var(--sve-shift, 0px));
   background-repeat: repeat;
   will-change: transform;
   animation-name: sve-snow-fall;
@@ -186,55 +196,59 @@ html[data-sve-theme] :not(pre) > code {
  *
  * Density is deliberately low. A 2000px viewport over these tiles used to
  * show ~700 hard pinpoints, which the eye reads as a starfield rather than
- * weather. Every depth is faintly blurred so no flake is a hard pixel, and
- * the counts are halved; the strength setting multiplies the result. */
+ * weather. Counts are halved and the strength setting multiplies the result.
+ *
+ * Softness is baked into the gradient, not applied with `filter: blur()`.
+ * Measured on a fresh document over a long scroll, the two blurred far/mid
+ * layers cost ~20 dropped frames in 2.5s (p95 33ms) while the unblurred
+ * layers cost ~1. A filtered, oversized, animated layer is re-rastered as it
+ * moves; a wide low-alpha radial gradient is diffuse for free. Each dot below
+ * carries the radius and peak alpha that `blur(1.5px)` / `blur(2px)` used to
+ * produce, so the field reads at the same density on a still frame while it
+ * paints at scroll speed. */
 #sve-snow { --sve-snow-scale: 1; }
 #sve-snow[data-strength="light"] { --sve-snow-scale: 1; }
 #sve-snow[data-strength="heavy"] { --sve-snow-scale: 1.8; }
 
 #sve-snow .sve-layer.far {
-  left: -10%; right: -10%;
   background-size: 260px 260px;
   --sve-shift: 260px;
   animation-duration: 34s;
   opacity: calc(.28 * var(--sve-snow-scale));
-  filter: blur(1.5px);
   background-image:
-    radial-gradient(1.7px 1.7px at 18px 35px,   rgba(232,241,251,.72), rgba(232,241,251,0)),
-    radial-gradient(1.9px 1.9px at 104px 58px,  rgba(232,241,251,.7),  rgba(232,241,251,0)),
-    radial-gradient(1.8px 1.8px at 188px 74px,  rgba(232,241,251,.66), rgba(232,241,251,0)),
-    radial-gradient(1.6px 1.6px at 232px 168px, rgba(232,241,251,.6),  rgba(232,241,251,0)),
-    radial-gradient(1.7px 1.7px at 85px 246px,  rgba(232,241,251,.62), rgba(232,241,251,0)),
-    radial-gradient(2px 2px at 165px 228px,     rgba(232,241,251,.66), rgba(232,241,251,0));
+    radial-gradient(2.6px 2.6px at 18px 35px,   rgba(232,241,251,.21),  rgba(232,241,251,.13) 30%, rgba(232,241,251,.063) 62%, rgba(232,241,251,.017) 85%, rgba(232,241,251,0)),
+    radial-gradient(2.9px 2.9px at 104px 58px,  rgba(232,241,251,.203), rgba(232,241,251,.126) 30%, rgba(232,241,251,.061) 62%, rgba(232,241,251,.016) 85%, rgba(232,241,251,0)),
+    radial-gradient(2.8px 2.8px at 188px 74px,  rgba(232,241,251,.188), rgba(232,241,251,.116) 30%, rgba(232,241,251,.056) 62%, rgba(232,241,251,.015) 85%, rgba(232,241,251,0)),
+    radial-gradient(2.5px 2.5px at 232px 168px, rgba(232,241,251,.173), rgba(232,241,251,.107) 30%, rgba(232,241,251,.052) 62%, rgba(232,241,251,.014) 85%, rgba(232,241,251,0)),
+    radial-gradient(2.6px 2.6px at 85px 246px,  rgba(232,241,251,.18),  rgba(232,241,251,.112) 30%, rgba(232,241,251,.054) 62%, rgba(232,241,251,.014) 85%, rgba(232,241,251,0)),
+    radial-gradient(3px 3px at 165px 228px,     rgba(232,241,251,.188), rgba(232,241,251,.116) 30%, rgba(232,241,251,.056) 62%, rgba(232,241,251,.015) 85%, rgba(232,241,251,0));
 }
 #sve-snow .sve-layer.mid {
-  left: -20%; right: -20%;
   background-size: 200px 200px;
   --sve-shift: 200px;
   animation-duration: 21s;
   opacity: calc(.36 * var(--sve-snow-scale));
-  filter: blur(2px);
   background-image:
-    radial-gradient(2.2px 2.2px at 14px 22px,  rgba(232,241,251,.8),  rgba(232,241,251,0)),
-    radial-gradient(2.6px 2.6px at 52px 46px,  rgba(232,241,251,.75), rgba(232,241,251,0)),
-    radial-gradient(2.4px 2.4px at 96px 30px,  rgba(232,241,251,.78), rgba(232,241,251,0)),
-    radial-gradient(2.2px 2.2px at 138px 88px, rgba(232,241,251,.7),  rgba(232,241,251,0)),
-    radial-gradient(2.5px 2.5px at 176px 40px, rgba(232,241,251,.76), rgba(232,241,251,0)),
-    radial-gradient(2.7px 2.7px at 30px 76px,  rgba(232,241,251,.74), rgba(232,241,251,0)),
-    radial-gradient(2.3px 2.3px at 74px 122px, rgba(232,241,251,.76), rgba(232,241,251,0)),
-    radial-gradient(2.5px 2.5px at 158px 142px, rgba(232,241,251,.74), rgba(232,241,251,0)),
-    radial-gradient(2.6px 2.6px at 22px 150px, rgba(232,241,251,.72), rgba(232,241,251,0));
+    radial-gradient(3.6px 3.6px at 14px 22px,   rgba(232,241,251,.243), rgba(232,241,251,.151) 30%, rgba(232,241,251,.073) 62%, rgba(232,241,251,.019) 85%, rgba(232,241,251,0)),
+    radial-gradient(3.8px 3.8px at 52px 46px,   rgba(232,241,251,.258), rgba(232,241,251,.16) 30%,  rgba(232,241,251,.078) 62%, rgba(232,241,251,.021) 85%, rgba(232,241,251,0)),
+    radial-gradient(3.6px 3.6px at 96px 30px,   rgba(232,241,251,.258), rgba(232,241,251,.16) 30%,  rgba(232,241,251,.078) 62%, rgba(232,241,251,.021) 85%, rgba(232,241,251,0)),
+    radial-gradient(3.6px 3.6px at 138px 88px,  rgba(232,241,251,.213), rgba(232,241,251,.132) 30%, rgba(232,241,251,.064) 62%, rgba(232,241,251,.017) 85%, rgba(232,241,251,0)),
+    radial-gradient(3.7px 3.7px at 176px 40px,  rgba(232,241,251,.258), rgba(232,241,251,.16) 30%,  rgba(232,241,251,.078) 62%, rgba(232,241,251,.021) 85%, rgba(232,241,251,0)),
+    radial-gradient(3.8px 3.8px at 30px 76px,   rgba(232,241,251,.266), rgba(232,241,251,.165) 30%, rgba(232,241,251,.08) 62%,  rgba(232,241,251,.021) 85%, rgba(232,241,251,0)),
+    radial-gradient(3.6px 3.6px at 74px 122px,  rgba(232,241,251,.236), rgba(232,241,251,.146) 30%, rgba(232,241,251,.071) 62%, rgba(232,241,251,.019) 85%, rgba(232,241,251,0)),
+    radial-gradient(3.7px 3.7px at 158px 142px, rgba(232,241,251,.251), rgba(232,241,251,.155) 30%, rgba(232,241,251,.075) 62%, rgba(232,241,251,.02) 85%,  rgba(232,241,251,0)),
+    radial-gradient(3.8px 3.8px at 22px 150px,  rgba(232,241,251,.251), rgba(232,241,251,.155) 30%, rgba(232,241,251,.075) 62%, rgba(232,241,251,.02) 85%,  rgba(232,241,251,0));
 }
 #sve-snow .sve-layer.near {
-  left: -30%; right: -30%;
   background-size: 150px 150px;
   --sve-shift: 150px;
   animation-duration: 12s;
   opacity: calc(.45 * var(--sve-snow-scale));
-  /* Bokeh. Real close-in snow is out of focus, and — more to the point for a
-   * theme that puts text on screen — a soft dot diffuses its light instead of
-   * punching a hard white hole in a glyph. The blur is what makes the fall
-   * read as weather outside the window rather than an overlay on the glass. */
+  /* Bokeh, and the one filter that earned its keep: a single blurred layer
+   * measured at baseline frame pacing, and it is the layer that sits over
+   * text — a soft dot diffuses its light instead of punching a hard white
+   * hole in a glyph, which is what makes the fall read as weather outside
+   * the window rather than an overlay on the glass. */
   filter: blur(3px);
   background-image:
     radial-gradient(3px 3px at 16px 20px,     rgba(240,247,255,.9),  rgba(240,247,255,0)),

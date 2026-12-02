@@ -279,6 +279,13 @@ try {
     return evalJson(ws, `JSON.stringify((() => {
       const el = document.getElementById('sve-snow');
       const layer = el && el.querySelector('.sve-layer.near');
+      const layers = el ? [...el.querySelectorAll('.sve-layer')] : [];
+      const filters = {};
+      let tallest = 0;
+      for (const l of layers) {
+        filters[l.classList[l.classList.length - 1]] = getComputedStyle(l).filter;
+        tallest = Math.max(tallest, Math.round(l.getBoundingClientRect().height));
+      }
       let blocksClicks = null;
       if (el) {
         const probe = document.elementFromPoint(innerWidth / 2, innerHeight / 3);
@@ -290,6 +297,9 @@ try {
         strength: el ? el.getAttribute('data-strength') : null,
         layers: el ? el.querySelectorAll('.sve-layer').length : 0,
         animating: layer ? getComputedStyle(layer).animationName !== 'none' : false,
+        filters,
+        tallest,
+        vh: innerHeight,
         blocksClicks
       };
     })())`);
@@ -348,6 +358,18 @@ try {
   expect('winter theme mounts the snowfall overlay', (snow.on?.layers || 0) === 3, snow.on?.layers);
   expect('snowfall animates on the compositor', Boolean(snow.on?.animating), snow.on?.animating);
   expect('snowfall never intercepts clicks', snow.on?.blocksClicks === false, snow.on?.blocksClicks);
+
+  /* Performance contract. A `filter: blur()` on the two wide layers re-rastered
+   * a full-width texture while it moved: measured on a fresh document that was
+   * ~20 dropped frames per 2.5s of scrolling. Diffusion lives in the gradients
+   * now; only the near layer may keep a filter. Geometry must stay near one
+   * viewport tall — the old 300% layers tripled the rasterised area. */
+  expect('far and mid snow diffuse without a filter',
+    snow.on?.filters?.far === 'none' && snow.on?.filters?.mid === 'none',
+    `${snow.on?.filters?.far} / ${snow.on?.filters?.mid}`);
+  expect('near snow keeps its bokeh blur', /blur/.test(String(snow.on?.filters?.near)), snow.on?.filters?.near);
+  expect('snow layers paint about one viewport, not three',
+    (snow.on?.tallest || 0) <= (snow.on?.vh || 0) + 400, `${snow.on?.tallest} of ${snow.on?.vh}`);
   expect('snow can be switched off', Boolean(!snow.off?.present), snow.off?.present);
   expect('frost mode keeps the theme without particles',
     Boolean(!snow.frost?.present) && snow.frost?.theme === 'winter-special', snow.frost?.theme);
