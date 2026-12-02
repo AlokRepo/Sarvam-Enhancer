@@ -444,6 +444,68 @@ try {
   expect('reading width widens the chat column', wide?.columnMax === '1200px', `${wide?.columnMax} (${wide?.columnWidth}px)`);
   expect('reading width leaves the composer column alone', wide?.composerMax === '720px', wide?.composerMax);
 
+  /* 3c. Line numbers.
+   *
+   * Indus renders a code line as a block-level span, so the visible line is
+   * an element. The first implementation wrapped those spans in new divs,
+   * which grouped several lines into one numbered line (the counter read
+   * 5, 7, 8, 9 …) and made the block taller than the app's own rendering.
+   * These checks run against both shapes the app produces: the classic
+   * text-and-span block and the block-per-line block. */
+  const codeState = async () => {
+    await sleep(600);
+    return evalJson(ws, `JSON.stringify((() => {
+      const blocks = [...document.querySelectorAll('[data-streamdown="code-block-body"] pre')];
+      const describe = pre => {
+        const code = pre.querySelector('code');
+        const lines = [...code.querySelectorAll('.sve-line')];
+        const counters = lines.map(l => getComputedStyle(l, '::before').content);
+        return {
+          lines: lines.length,
+          mode: pre.dataset.sveMode || null,
+          height: Math.round(pre.getBoundingClientRect().height),
+          text: (code.textContent || ''),
+          counters: counters.slice(0, 4),
+          allCounters: counters.every(c => /counter\\(sve-line\\)/.test(c)),
+          childBlocks: [...code.children].filter(c => getComputedStyle(c).display === 'block').length
+        };
+      };
+      return {
+        classic: blocks[0] ? describe(blocks[0]) : null,
+        perLine: blocks[1] ? describe(blocks[1]) : null
+      };
+    })())`);
+  };
+
+  const beforeNumbers = await codeState();
+  await popupEval(`(() => { const t = document.querySelector('#lineNumbers'); if (!t) return 'missing'; t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
+  const numbered = await codeState();
+
+  expect('line numbers mark the classic block line by line',
+    (numbered?.classic?.lines || 0) > 1 && numbered.classic.lines === numbered.classic.childBlocks,
+    `${numbered?.classic?.lines} lines / ${numbered?.classic?.childBlocks} blocks`);
+  expect('line numbers mark the block-per-line block line by line',
+    numbered?.perLine?.mode === 'block' && numbered.perLine.lines === numbered.perLine.childBlocks,
+    `${numbered?.perLine?.lines} lines / ${numbered?.perLine?.childBlocks} blocks`);
+  expect('line numbers use the CSS counter on every line',
+    Boolean(numbered?.classic?.allCounters && numbered?.perLine?.allCounters), numbered?.perLine?.counters);
+  expect('line numbers leave the code text unchanged',
+    numbered?.classic?.text === beforeNumbers?.classic?.text && numbered?.perLine?.text === beforeNumbers?.perLine?.text,
+    { before: (beforeNumbers?.classic?.text || '').length, after: (numbered?.classic?.text || '').length });
+  expect('line numbers do not make the block taller',
+    Math.abs((numbered?.perLine?.height || 0) - (beforeNumbers?.perLine?.height || 0)) <= 1
+      && Math.abs((numbered?.classic?.height || 0) - (beforeNumbers?.classic?.height || 0)) <= 1,
+    `classic ${beforeNumbers?.classic?.height}px → ${numbered?.classic?.height}px, ` +
+    `per-line ${beforeNumbers?.perLine?.height}px → ${numbered?.perLine?.height}px`);
+
+  await popupEval(`(() => { const t = document.querySelector('#lineNumbers'); if (!t) return 'missing'; t.checked = false; t.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
+  const restored = await codeState();
+  expect('turning line numbers off restores the code',
+    restored?.classic?.lines === 0 && restored?.perLine?.lines === 0
+      && restored?.classic?.text === beforeNumbers?.classic?.text
+      && restored?.perLine?.text === beforeNumbers?.perLine?.text,
+    { classic: restored?.classic?.lines, perLine: restored?.perLine?.lines });
+
   /* put the page back to its defaults for the screenshots below */
   await setSelect('codeFont', 'matter-mono');
   await setSelect('textFont', 'matter');

@@ -119,6 +119,18 @@ for (const id of ['codeFont', 'textFont', 'textSize', 'readingWidth', 'lineNumbe
 check('content script keeps a text font table', /TEXT_FONTS/.test(contentJs));
 check('content script keeps a code font table', /CODE_FONTS/.test(contentJs));
 
+/* Line numbers. Indus renders every code line as its own block-level span,
+ * so the wrapper has to detect that shape instead of grouping by newline. */
+check('line numbers detect the block-per-line shape',
+  /function blockLineChildren\(code\)/.test(contentJs));
+check('line numbers keep the newline in the line',
+  /appendChild\(document\.createTextNode\('\\n'\)\)/.test(contentJs));
+check('line numbers re-apply to code that arrives later',
+  /if \(settings\.showLineNumbers\) applyLineNumbers\(\);/.test(contentJs));
+const fixtureHtml = readFileSync(join(root, 'test/fixtures/fixture.html'), 'utf8');
+check('the fixture carries a block-per-line code block',
+  fixtureHtml.includes('display:block; --sdm-c'));
+
 if (failures.length) {
   console.log(`\n${failures.length} manifest failure(s) across ${checks} checks`);
   for (const f of failures) console.log('  ✗ ' + f);

@@ -37,6 +37,8 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
   blocks, inline code chips, the composer and the Token Factory playground.
 - **Text font** — the same reach for prose: chat answers, headings, the sidebar, buttons and the
   composer all follow it.
+- **Line numbers** — one number per visible line, on Indus' own line elements, so the numbering
+  matches the code exactly. New code blocks get numbered as they arrive.
 - **Conversation export** — one-click Markdown export (copies to clipboard + downloads `.md`).
 - **Settings portability** — export/import all settings as JSON.
 - **Floating button** — same theme list without leaving the page.

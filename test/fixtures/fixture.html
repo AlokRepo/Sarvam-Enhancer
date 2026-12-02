@@ -88,6 +88,18 @@
           </div>
 
           <p>Inline <code data-streamdown="inline-code">sqrt(n)</code> works too.</p>
+
+          <!-- the second block mirrors how Indus actually renders code on the
+               live platform: every visual line is its own block-level span,
+               and a blank line is a span holding just a newline. Wrapping
+               those in divs used to group several lines into one numbered
+               line and make the block taller than the app's own rendering. -->
+          <div class="my-4" data-language="python" data-streamdown="code-block">
+            <div class="hdr" data-language="python" data-streamdown="code-block-header"><span>python</span></div>
+            <div class="bdy" data-language="python" data-streamdown="code-block-body">
+<pre class="language-python" style="--sdm-bg: transparent; --sdm-fg: inherit;"><code><span style="display:block; --sdm-c: #D73A49; --shiki-dark: #D73A49;">def sign(n):</span><span style="display:block; --sdm-c: #005CC5; --shiki-dark: #005CC5;">    return -1 if n < 0 else 1</span><span style="display:block;">&#10;</span><span style="display:block; --sdm-c: #E36209; --shiki-dark: #E36209;">LIMIT = 40</span><span style="display:block; --sdm-c: #24292E; --shiki-dark: #24292E;">SQUARES = [square(k) for k in range(LIMIT)]</span></code></pre>
+            </div>
+          </div>
         </div>
         <div class="ts">21:13</div>
         <div class="disc">AI can make mistakes. Please double-check responses.</div>

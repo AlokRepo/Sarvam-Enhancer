@@ -189,20 +189,52 @@
     scheduleCodeScan();
   }
 
-  /* line numbers — wrap each line in a div while preserving Shiki spans */
+  /* line numbers — Indus renders every code line as its own block-level
+   * span, so a visible line is an element, not the "\n" inside the text.
+   * Wrapping those in new divs grouped several lines into one wrapper, so
+   * the counter numbered the groups instead of the lines (5, 7, 8, 9 …),
+   * and each group added a line box, which made the block taller than the
+   * app's own rendering. When the code element holds block children they are
+   * tagged in place instead; the classic text-and-span shape still gets
+   * wrapper divs. */
+  function blockLineChildren(code) {
+    const elems = [...code.children].filter(el => el.tagName !== 'BR');
+    if (elems.length === 0) return null;
+    if (!elems.every(el => getComputedStyle(el).display === 'block')) return null;
+    const strayText = [...code.childNodes]
+      .some(n => n.nodeType === Node.TEXT_NODE && n.textContent.trim() !== '');
+    return strayText ? null : elems;
+  }
+
   function applyLineNumbers() {
     if (!settings.showLineNumbers) return;
     document.querySelectorAll('[data-streamdown="code-block-body"] pre').forEach(pre => {
-      if (pre.dataset.sveLines === '1') return; // already processed
       const code = pre.querySelector('code');
       if (!code) return;
 
+      /* block-per-line — tag the app's own line elements in place */
+      const blockLines = blockLineChildren(code);
+      if (blockLines) {
+        const tagged = blockLines.every(el => el.classList.contains('sve-line'));
+        if (tagged && pre.dataset.sveLines === '1') return;
+        const originalCode = code.cloneNode(true);
+        originalCode.querySelectorAll('.sve-line').forEach(el => el.classList.remove('sve-line'));
+        pre.dataset.sveOriginalCode = originalCode.innerHTML;
+        pre.dataset.sveMode = 'block';
+        blockLines.forEach(el => el.classList.add('sve-line'));
+        pre.dataset.sveLines = '1';
+        return;
+      }
+
+      if (pre.dataset.sveLines === '1') return; // already processed
+      const code_ = code;
       // Deep clone to preserve original for potential removal
-      const originalCode = code.cloneNode(true);
+      const originalCode = code_.cloneNode(true);
+      originalCode.querySelectorAll('.sve-line').forEach(el => el.classList.remove('sve-line'));
       pre.dataset.sveOriginalCode = originalCode.innerHTML;
 
       // Walk the code element's child nodes and group by line
-      const nodes = [...code.childNodes];
+      const nodes = [...code_.childNodes];
       const lines = [];
       let currentLine = document.createElement('div');
       currentLine.className = 'sve-line';
@@ -221,12 +253,16 @@
 
       nodes.forEach(node => {
         if (node.nodeType === Node.TEXT_NODE) {
+          /* The newline has to stay in the line: dropping it shortened the
+           * code (and broke copy-paste and the Markdown export). It sits at
+           * the end of the line, where CSS removes it again for rendering. */
           const parts = node.textContent.split('\n');
           parts.forEach((part, i) => {
             if (part.length > 0) {
               currentLine.appendChild(document.createTextNode(part));
             }
             if (i < parts.length - 1) {
+              currentLine.appendChild(document.createTextNode('\n'));
               flushLine();
             }
           });
@@ -242,8 +278,9 @@
       flushLine();
 
       if (lines.length > 0) {
-        code.innerHTML = '';
-        lines.forEach(lineDiv => code.appendChild(lineDiv));
+        code_.innerHTML = '';
+        lines.forEach(lineDiv => code_.appendChild(lineDiv));
+        pre.dataset.sveMode = 'wrap';
         pre.dataset.sveLines = '1';
       }
     });
@@ -261,6 +298,7 @@
       }
       delete pre.dataset.sveLines;
       delete pre.dataset.sveOriginalCode;
+      delete pre.dataset.sveMode;
     });
   }
 
@@ -313,6 +351,10 @@
     scanTimer = window.setTimeout(() => {
       scanTimer = 0;
       scanCode();
+      /* code blocks that arrive later (a new answer, a re-render) get the
+       * line numbers too — the observer that calls this fires on every DOM
+       * change, so it stays debounced */
+      if (settings.showLineNumbers) applyLineNumbers();
     }, 250);
   }
 
