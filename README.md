@@ -59,6 +59,16 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
 - **Auto (System)** is the default and follows your OS live. Settings persist in
   `chrome.storage.sync`, so they follow your account across devices.
 
+### Already in Indus — nothing to install
+
+Verified against the live app while researching what to add next:
+
+- **Copy and edit a message on hover** — every one of *your* messages carries the app's own
+  action row (**Copy message** / **Edit message**) that appears on hover, or when the row has
+  keyboard focus. Edit opens a real in-place editor inside the turn, prefilled with the message,
+  with **Cancel** and **Send**. This extension deliberately does not duplicate it.
+- **Message timestamps** — the app renders them itself.
+
 ### Removing it
 
 `chrome://extensions` → **Remove** on the extension card. Nothing else is touched.
