@@ -7,6 +7,7 @@
   "scripts": {
     "build": "node scripts/build-themes.mjs",
     "test": "node scripts/build-themes.mjs --check && node test/contrast.test.mjs && node test/manifest.test.mjs",
+    "audit": "node tools/theme-audit.mjs --all",
     "e2e": "node tools/e2e.mjs",
     "check": "node --check src/themes.js && node --check src/content.js && node --check src/popup.js"
   },

@@ -1,5 +1,7 @@
 # local mission / probe state — not part of the extension
-.opencode/
+.opencode/*
+# ...except the agent skills, which are part of the project
+!.opencode/skills/
 _probe/
 
 # keep the published preview, ignore the rest of the local capture folder

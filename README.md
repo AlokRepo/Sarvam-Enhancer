@@ -62,7 +62,8 @@ freezes to a still dusting under `prefers-reduced-motion`, and disappears with t
 Toggle it from **Code → Snowfall** in the popup.
 
 **Auto (System)** tracks your OS light/dark setting live, including changes while Indus is
-open. Each other theme declares six code colours; `demo/demo.html` previews any of them
+open. Each other theme declares six code colours plus the three extra roles (`var`, `add`,
+`del`) that keep Indus' nine Shiki colours apart. `demo/demo.html` previews any of them
 offline with a live contrast table — `demo/demo.html?theme=nord`.
 
 ---
@@ -179,9 +180,11 @@ scripts/build-themes.mjs
 test/contrast.test.mjs     709 assertions
 test/manifest.test.mjs     34 wiring checks
 tools/e2e.mjs              Chrome CDP load test
+tools/theme-audit.mjs      design-time audit: accent visibility, role separation
 tools/build-icons.ps1      regenerates icons/ from artwork
 demo/demo.html             offline fixture with a live contrast table
 icons/                     16 / 32 / 48 / 128px
+.opencode/skills/          agent skills: theme-craft (design) and theme-review (critique)
 ```
 
 ---
@@ -235,6 +238,26 @@ Then:
 ```bash
 npm run build    # generates CSS
 npm test         # checks contrast
+npm run audit    # checks what the suite cannot: accent visibility, role separation
+```
+
+### 🧵 Theme Skills
+
+`.opencode/skills/` ships two skills that encode this workflow for an agent:
+
+- **`theme-craft`** — seven audited palette recipes, atmosphere techniques (aurora, grain,
+  frost, rain, glow), and the add-a-theme checklist with the traps this repo has already paid
+  for.
+- **`theme-review`** — a scoring rubric and ranked-fix format for judging a theme or a
+  screenshot without changing a palette on vibes.
+
+They are plain Markdown, so they read as documentation too, and OpenCode discovers them
+automatically in this repo. `tools/theme-audit.mjs` is the deterministic half: it reports
+per-token contrast, the accent on each surface, and near-duplicate code roles.
+
+```powershell
+node tools/theme-audit.mjs winter-special
+node tools/theme-audit.mjs cozy-ember --strict
 ```
 
 ### 📋 Pull Request Process
@@ -250,6 +273,7 @@ npm test         # checks contrast
 | Check | Command | What it catches |
 |---|---|---|
 | Unit tests | `npm test` | 709+ contrast & manifest checks |
+| Design audit | `npm run audit` | accent visibility, duplicate code roles |
 | E2E test | `npm run e2e` | Chrome actually loads the extension |
 | Build | `npm run build` | `themes.generated.css` stays fresh |
 
