@@ -62,10 +62,30 @@ so the horizontal drift never exposes an edge. The layer's `--sve-shift` equals 
 `background-size` so the loop is seamless.
 
 Build the tile from `radial-gradient(<r> <r> at <x> <y>, color, transparent)` with
-10–15 dots per tile. Vary radii and offsets or the repeat reads as a lattice.
+6–10 dots per tile, not 12–15. Vary radii and offsets or the repeat reads as a lattice,
+and blur **every** depth slightly: sharp far/mid pinpoints are what turn a low-opacity
+field into a starfield. A dense field can pass every contrast ratio and still be
+exhausting to read under.
 
 `pointer-events: none`, `aria-hidden="true"`, and `contain: strict` are not
 optional; they are what keep the decoration from becoming a bug.
+
+Density belongs in a setting, not in the CSS. Put `data-strength` on the overlay and
+multiply each layer's base opacity by a custom property:
+
+```css
+#sve-snow { --sve-snow-scale: 1; }
+#sve-snow[data-strength="heavy"] { --sve-snow-scale: 1.8; }
+#sve-snow .sve-layer.far { opacity: calc(.28 * var(--sve-snow-scale)); }
+#sve-snow.sve-paused .sve-layer,
+#sve-snow.sve-paused .sve-gust { animation-play-state: paused; }
+@media (max-width: 900px) { #sve-snow .sve-gust.far { display: none; } }
+```
+
+Toggle `sve-paused` from `visibilitychange`; a background tab should not keep three
+compositor animations alive. Off/Frost/Light/Heavy is a better control than a checkbox:
+"frost only" is the palette and rims with no particles, which is what most people
+actually want after a week.
 
 ## Recipes
 

@@ -20,6 +20,7 @@
   <section>
     <div class="section-head"><h2>Theme</h2><span id="themeName" class="muted"></span></div>
     <div id="themes" class="grid" role="radiogroup" aria-label="Theme"></div>
+    <p id="seasonHint" class="hint season-hint" hidden>❄ Winter Special is in season.</p>
   </section>
 
   <section>
@@ -42,11 +43,18 @@
       <i class="track" aria-hidden="true"></i>
     </label>
 
-    <label class="toggle">
-      <span>Snowfall <span class="muted">❄ Winter Special</span></span>
-      <input id="snow" type="checkbox">
-      <i class="track" aria-hidden="true"></i>
-    </label>
+    <div class="setting">
+      <div class="row">
+        <span>Snowfall</span>
+        <span class="muted">❄ Winter Special</span>
+      </div>
+      <div id="snowModes" class="seg" role="radiogroup" aria-label="Snowfall intensity">
+        <button type="button" role="radio" data-snow="off" aria-checked="false" title="No falling snow">Off</button>
+        <button type="button" role="radio" data-snow="frost" aria-checked="false" title="Aurora and frost rims, no falling snow">Frost</button>
+        <button type="button" role="radio" data-snow="light" aria-checked="false" title="A light fall">Light</button>
+        <button type="button" role="radio" data-snow="heavy" aria-checked="false" title="A heavy fall">Heavy</button>
+      </div>
+    </div>
   </section>
 
   <footer>

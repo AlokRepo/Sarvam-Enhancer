@@ -2,7 +2,11 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: true };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light' };
+  const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
+  const normSnow = v => (v === true ? 'light' : v === false ? 'off' : SNOW_MODES.includes(v) ? v : 'light');
+  const seasonal = () => [11, 0, 1].includes(new Date().getMonth());
+
   const themes = window.SVE_THEMES || [];
   const byId = window.SVE_THEME_BY_ID || {};
   const swatch = window.SVE_swatch || (() => ['#999', '#777', '#555', '#333']);
@@ -13,8 +17,9 @@
   const sizeOut = $('sizeOut');
   const wrap = $('wrap');
   const fab = $('fab');
-  const snow = $('snow');
+  const snowModes = $('snowModes');
   const themeName = $('themeName');
+  const seasonHint = $('seasonHint');
 
   let settings = { ...DEFAULTS };
 
@@ -24,13 +29,19 @@
       ? (light ? window.SVE_THEME_BY_ID['indus-light'] : window.SVE_THEME_BY_ID['indus-dark'])
       : theme;
     const ui = base.ui;
+    const v = window.SVE_vars ? window.SVE_vars(base) : null;
+    const pick = (name, fallback) => (v && v[name]) || fallback;
     const r = document.documentElement.style;
-    r.setProperty('--p-bg', ui.bg);
-    r.setProperty('--p-card', ui.card);
-    r.setProperty('--p-text', ui.text);
-    r.setProperty('--p-muted', ui.muted);
-    r.setProperty('--p-border', ui.border);
-    r.setProperty('--p-accent', ui.accent);
+    r.setProperty('--p-bg', pick('--sve-bg', ui.bg));
+    r.setProperty('--p-card', pick('--sve-card', ui.card));
+    r.setProperty('--p-text', pick('--sve-text', ui.text));
+    r.setProperty('--p-muted', pick('--sve-muted', ui.muted));
+    r.setProperty('--p-border', pick('--sve-border', ui.border));
+    /* SVE_vars returns the fitted accent, which is what the page uses. The
+     * authored ui.accent can sit below 4.5:1 against ui.accentText (Solarized
+     * Light and GitHub Dark both do), and this popup now puts text on it. */
+    r.setProperty('--p-accent', pick('--sve-accent', ui.accent));
+    r.setProperty('--p-accent-text', pick('--sve-accent-text', ui.accentText || '#ffffff'));
   }
 
   function renderThemes() {
@@ -44,6 +55,10 @@
     }).join('');
     const active = byId[settings.theme];
     themeName.textContent = active ? active.name : '';
+    /* The theme name already carries a snowflake, so a card badge only
+     * duplicated it (and wrapped the label). A one-line suggestion below the
+     * grid says the same thing without damaging the card layout. */
+    seasonHint.hidden = !(seasonal() && settings.theme !== 'winter-special');
   }
 
   function save(patch) {
@@ -61,12 +76,15 @@
     sizeOut.textContent = settings.codeFontSize + 'px';
     wrap.checked = !!settings.wrap;
     fab.checked = !!settings.showFab;
-    snow.checked = !!settings.snow;
-    /* snow only exists on the winter theme; grey the row out elsewhere so the
-     * control can never look like it is silently broken */
+    const mode = normSnow(settings.snow);
+    for (const btn of snowModes.querySelectorAll('button')) {
+      btn.setAttribute('aria-checked', String(btn.dataset.snow === mode));
+    }
+    /* snow only exists on the winter theme; grey the control out elsewhere so
+     * it can never look like it is silently broken */
     const winter = settings.theme === 'winter-special';
-    snow.disabled = !winter;
-    snow.closest('.toggle').style.opacity = winter ? '1' : '.45';
+    for (const btn of snowModes.querySelectorAll('button')) btn.disabled = !winter;
+    snowModes.style.opacity = winter ? '1' : '.45';
   }
 
   grid.addEventListener('click', e => {
@@ -86,7 +104,13 @@
 
   wrap.addEventListener('change', () => save({ wrap: wrap.checked }));
   fab.addEventListener('change', () => save({ showFab: fab.checked }));
-  snow.addEventListener('change', () => save({ snow: snow.checked }));
+  snowModes.addEventListener('click', e => {
+    const btn = e.target.closest('button[data-snow]');
+    if (!btn || btn.disabled) return;
+    settings.snow = btn.dataset.snow;
+    save({ snow: settings.snow });
+    renderControls();
+  });
 
   $('open').addEventListener('click', () => {
     try { chrome.tabs.create({ url: 'https://indus.sarvam.ai/indus' }); } catch (_) {}
@@ -95,6 +119,7 @@
   try {
     chrome.storage.sync.get(DEFAULTS, value => {
       settings = { ...DEFAULTS, ...(value || {}) };
+      settings.snow = normSnow(settings.snow);
       renderThemes();
       renderControls();
       applyPreview();
@@ -116,6 +141,7 @@
         touched = true;
       }
       if (!touched) return;
+      settings.snow = normSnow(settings.snow);
       renderThemes();
       renderControls();
       applyPreview();

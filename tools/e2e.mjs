@@ -271,8 +271,8 @@ try {
   };
   const pickTheme = id => popupEval(
     `(() => { const b = document.querySelector('[data-theme="${id}"]'); if (!b) return 'no-such-theme'; b.click(); return b.dataset.theme; })()`);
-  const setSnow = on => popupEval(
-    `(() => { const c = document.getElementById('snow'); c.checked = ${on}; c.dispatchEvent(new Event('change', { bubbles: true })); return c.checked; })()`);
+  const setSnow = mode => popupEval(
+    `(() => { const b = document.querySelector('#snowModes [data-snow="${mode}"]'); if (!b) return 'no-such-mode'; b.click(); return b.getAttribute('aria-checked'); })()`);
 
   const snapSnow = async () => {
     await sleep(500);
@@ -287,6 +287,7 @@ try {
       return {
         theme: document.documentElement.getAttribute('data-sve-theme'),
         present: !!el,
+        strength: el ? el.getAttribute('data-strength') : null,
         layers: el ? el.querySelectorAll('.sve-layer').length : 0,
         animating: layer ? getComputedStyle(layer).animationName !== 'none' : false,
         blocksClicks
@@ -298,22 +299,62 @@ try {
   const picked = await pickTheme('winter-special');
   expect('popup theme button reached the content script', picked === 'winter-special', picked);
   snow.on = await snapSnow();
-  await setSnow(false);
-  snow.toggledOff = await snapSnow();
-  await setSnow(true);
-  snow.toggledBackOn = await snapSnow();
+
+  /* old builds stored a boolean; the content script must migrate true -> light */
+  await popupEval(`chrome.storage.sync.set({ snow: true })`);
+  snow.legacy = await snapSnow();
+  expect('legacy boolean snow migrates to light',
+    snow.legacy?.present && snow.legacy?.strength === 'light', snow.legacy?.strength);
+
+  /* The accent rules are attribute selectors, so they can be exercised on
+   * synthetic nodes even though the fixture has no sidebar. This proves the
+   * rules resolve and win; whether Indus uses these attributes is a separate
+   * (unverifiable-here) question, which is why the token model also tints
+   * --sidebar-accent unconditionally. */
+  const accentRule = await evalJson(ws, `JSON.stringify((() => {
+    const b = document.createElement('button');
+    b.type = 'submit';
+    b.textContent = 'Send';
+    document.body.appendChild(b);
+    const cs = getComputedStyle(b);
+    const out = { bg: cs.backgroundColor, color: cs.color };
+    b.remove();
+    const row = document.createElement('div');
+    row.setAttribute('aria-selected', 'true');
+    document.body.appendChild(row);
+    out.rail = getComputedStyle(row).boxShadow;
+    row.remove();
+    return out;
+  })())`);
+  expect('send control takes the ice accent', /125, 211, 252/.test(accentRule?.bg || ''), accentRule?.bg);
+  expect('selected row gets the accent rail', /125, 211, 252/.test(accentRule?.rail || ''), accentRule?.rail);
+
+  await setSnow('off');
+  snow.off = await snapSnow();
+  await setSnow('frost');
+  snow.frost = await snapSnow();
+  await setSnow('light');
+  snow.light = await snapSnow();
+  await setSnow('heavy');
+  snow.heavy = await snapSnow();
+
+  /* capture the winter page while it is still winter (heavy mode) */
+  const shotSnow = await rpc(ws, 'Page.captureScreenshot', { format: 'png' });
+  writeFileSync(join(SHOTS, 'e2e-winter-snow.png'), Buffer.from(shotSnow.data, 'base64'));
+
   await pickTheme('nord');
   snow.otherTheme = await snapSnow();
 
   expect('winter theme mounts the snowfall overlay', (snow.on?.layers || 0) === 3, snow.on?.layers);
   expect('snowfall animates on the compositor', Boolean(snow.on?.animating), snow.on?.animating);
   expect('snowfall never intercepts clicks', snow.on?.blocksClicks === false, snow.on?.blocksClicks);
-  expect('popup snow toggle turns it off', Boolean(!snow.toggledOff?.present), snow.toggledOff?.present);
-  expect('popup snow toggle turns it back on', Boolean(snow.toggledBackOn?.present), snow.toggledBackOn?.present);
+  expect('snow can be switched off', Boolean(!snow.off?.present), snow.off?.present);
+  expect('frost mode keeps the theme without particles',
+    Boolean(!snow.frost?.present) && snow.frost?.theme === 'winter-special', snow.frost?.theme);
+  expect('light snow mounts three layers', (snow.light?.layers || 0) === 3 && snow.light?.strength === 'light', snow.light?.strength);
+  expect('heavy snow raises the strength', snow.heavy?.present && snow.heavy?.strength === 'heavy', snow.heavy?.strength);
   expect('snowfall leaves with the winter theme', Boolean(!snow.otherTheme?.present) && snow.otherTheme?.theme === 'nord', snow.otherTheme?.theme);
 
-  const shotSnow = await rpc(ws, 'Page.captureScreenshot', { format: 'png' });
-  writeFileSync(join(SHOTS, 'e2e-winter-snow.png'), Buffer.from(shotSnow.data, 'base64'));
   popupWs.close();
 
   /* 4. Alt+Shift+D flips the theme through the real key handler */

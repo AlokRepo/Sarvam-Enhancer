@@ -246,6 +246,7 @@
       '--sve-text': u.text,
       '--sve-muted': muted,
       '--sve-accent': accent,
+      '--sve-accent-text': u.accentText,
 
       /* code */
       '--sve-code-bg': c.bg,
@@ -290,7 +291,11 @@
       '--sidebar-foreground': hsl(u.text),
       '--sidebar-primary': hsl(accent),
       '--sidebar-primary-foreground': hsl(u.accentText),
-      '--sidebar-accent': hsl(u.card),
+      /* shadcn paints the active sidebar row with sidebar-accent, not
+       * aria-current. A neutral card there is why a themed sidebar read as
+       * monochrome; a faint accent tint puts the signal colour in the place a
+       * user looks at most without turning the whole row into a highlight. */
+      '--sidebar-accent': hsl(mix(u.card, accent, 0.14)),
       '--sidebar-accent-foreground': hsl(u.text),
       '--sidebar-border': hsl(u.border),
       '--sidebar-ring': hsl(accent),

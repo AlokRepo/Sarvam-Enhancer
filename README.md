@@ -57,9 +57,12 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
 
 **Winter Special** is a seasonal one-off: midnight-blue surfaces, ice cyan accent, and a
 snowfall overlay — three composited layers falling at different speeds, drifting on a
-wind gust, with snow piled along the top edge of the window. It never intercepts clicks,
-freezes to a still dusting under `prefers-reduced-motion`, and disappears with the theme.
-Toggle it from **Code → Snowfall** in the popup.
+wind gust, with snow piled along the top edge of the window. The fall is
+deliberately sparse and softly focused so it reads as weather behind the text rather than
+a starfield over it. It never intercepts clicks, freezes to a still dusting under
+`prefers-reduced-motion`, pauses in a background tab, and disappears with the theme.
+Choose **Off / Frost / Light / Heavy** under **Code → Snowfall** — *Frost* keeps the
+aurora, ice rims and accent with no particles at all.
 
 **Auto (System)** tracks your OS light/dark setting live, including changes while Indus is
 open. Each other theme declares six code colours plus the three extra roles (`var`, `add`,

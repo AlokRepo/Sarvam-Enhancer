@@ -10,8 +10,18 @@
     codeFontSize: 13,
     wrap: false,
     showFab: true,
-    snow: true
+    snow: 'light'
   };
+
+  /* Snow is a four-way setting, not a checkbox: Off / Frost only / Light /
+   * Heavy. Old builds stored a boolean, so true and false are still accepted
+   * and migrate on the next write. */
+  const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
+  function normSnow(v) {
+    if (v === true) return 'light';
+    if (v === false) return 'off';
+    return SNOW_MODES.includes(v) ? v : 'light';
+  }
 
   const root = document.documentElement;
   const mq = window.matchMedia('(prefers-color-scheme: dark)');
@@ -46,7 +56,7 @@
         codeFontSize: settings.codeFontSize,
         wrap: settings.wrap,
         showFab: settings.showFab,
-        snow: settings.snow
+        snow: normSnow(settings.snow)
       }));
     } catch (_) {}
   }
@@ -57,6 +67,7 @@
       try {
         chrome.storage.sync.get(DEFAULTS, value => {
           settings = { ...DEFAULTS, ...(value || {}) };
+          settings.snow = normSnow(settings.snow);
           writeCache();
           resolve();
         });
@@ -194,7 +205,8 @@
       display: grid; place-items: center; padding: 0;
       background: var(--sve-card, #fff);
       border: 1px solid var(--sve-border, #ddd);
-      color: var(--sve-text, #111);
+      border-color: color-mix(in srgb, var(--sve-accent, #888) 55%, var(--sve-border, #ddd));
+      color: var(--sve-accent, #111);
       box-shadow: 0 6px 24px rgba(0,0,0,.22);
       transition: transform .15s ease, background .15s ease;
     }
@@ -219,7 +231,7 @@
     .item[aria-current="true"] { outline: 1.5px solid var(--sve-accent, #516cdc); outline-offset: -1.5px; }
     .dots { display: flex; gap: 2px; flex: 0 0 auto; }
     .dot { width: 10px; height: 10px; border-radius: 3px; border: 1px solid rgba(128,128,128,.25); }
-    .name { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .name { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
     .label { padding: 6px 8px 4px; font-size: 10.5px; letter-spacing: .06em; text-transform: uppercase; opacity: .55; }
     .panel::-webkit-scrollbar { width: 8px; }
     .panel::-webkit-scrollbar-thumb { background: var(--sve-border, #ccc); border-radius: 8px; }
@@ -310,7 +322,13 @@
    * a property of the Winter Special theme, so switching away removes it
    * rather than leaving a decoration stranded on an unrelated theme. */
   function snowWanted() {
-    return !!settings.snow && settings.theme === 'winter-special';
+    const mode = normSnow(settings.snow);
+    return (mode === 'light' || mode === 'heavy') && settings.theme === 'winter-special';
+  }
+
+  function syncSnowPlayback() {
+    const el = document.getElementById('sve-snow');
+    if (el) el.classList.toggle('sve-paused', !!document.hidden);
   }
 
   function removeSnow() {
@@ -319,16 +337,25 @@
   }
 
   function addSnow() {
-    if (document.getElementById('sve-snow')) return;
+    const mode = normSnow(settings.snow);
+    const strength = mode === 'heavy' ? 'heavy' : 'light';
+    let snow = document.getElementById('sve-snow');
+    if (snow) {
+      snow.dataset.strength = strength;
+      syncSnowPlayback();
+      return;
+    }
     if (!document.body) return;
-    const snow = document.createElement('div');
+    snow = document.createElement('div');
     snow.id = 'sve-snow';
+    snow.dataset.strength = strength;
     snow.setAttribute('aria-hidden', 'true');
     snow.innerHTML =
       '<div class="sve-gust far"><div class="sve-layer far"></div></div>' +
       '<div class="sve-gust mid"><div class="sve-layer mid"></div></div>' +
       '<div class="sve-gust near"><div class="sve-layer near"></div></div>';
     document.body.appendChild(snow);
+    syncSnowPlayback();
   }
 
   function ensureSnow() {
@@ -378,6 +405,7 @@
     const cached = readCache();
     if (cached) {
       settings = { ...DEFAULTS, ...cached };
+      settings.snow = normSnow(settings.snow);
       applyAll();
     }
 
@@ -396,6 +424,7 @@
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'sync') return;
         for (const key of Object.keys(changes)) settings[key] = changes[key].newValue;
+        settings.snow = normSnow(settings.snow);
         writeCache();
         applyAll();
         syncFabIcon();
@@ -403,6 +432,7 @@
     }
 
     document.addEventListener('keydown', onKey, true);
+    document.addEventListener('visibilitychange', syncSnowPlayback);
 
     /* code blocks stream in; rescan when the DOM changes */
     new MutationObserver(() => scheduleCodeScan()).observe(root, { childList: true, subtree: true });
