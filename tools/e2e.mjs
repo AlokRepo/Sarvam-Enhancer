@@ -66,6 +66,11 @@ const server = createServer((req, res) => {
     res.end(readFileSync(join(ROOT, 'test', 'fixtures', 'fixture.html')));
     return;
   }
+  if (url === '/empty.html') {
+    res.writeHead(200, { 'content-type': 'text/html; charset=utf-8' });
+    res.end(readFileSync(join(ROOT, 'test', 'fixtures', 'fixture-empty.html')));
+    return;
+  }
   const m = url.match(/^\/(src|icons)\/(.+)$/);
   if (m) {
     try {
@@ -528,6 +533,195 @@ try {
       && restored?.classic?.text === beforeNumbers?.classic?.text
       && restored?.perLine?.text === beforeNumbers?.perLine?.text,
     { classic: restored?.classic?.lines, perLine: restored?.perLine?.lines });
+
+  /* 3d. Message navigation — the rail, the outline, bookmarks and the keys.
+   *
+   * On the live app each user turn carries a valueless `data-indus-user-anchor`
+   * and each answer a `[data-turn-block]`, so a turn can only be addressed by
+   * its index plus a hash of its text (there is no per-message id). The
+   * messages scroll inside `.chat-scrollbar-overlay`, not the document, which
+   * is why the jumps are measured on that element. The fixture carries the
+   * same shape as the captured markup. */
+  const navState = async () => {
+    await sleep(400);
+    return evalJson(ws, `JSON.stringify((() => {
+      const rail = document.getElementById('sve-rail-host');
+      const outline = document.getElementById('sve-outline-host');
+      const scroller = document.querySelector('.chat-scrollbar-overlay');
+      const turns = [...document.querySelectorAll('[data-indus-user-anchor], [data-turn-block]')];
+      const dots = rail && rail.shadowRoot ? [...rail.shadowRoot.querySelectorAll('.dot')] : [];
+      return {
+        rail: !!rail,
+        dots: dots.length,
+        current: dots.findIndex(d => d.getAttribute('aria-current') === 'true'),
+        starred: document.querySelectorAll('.sve-starred').length,
+        outline: !!outline,
+        outlineOpen: !!outline && getComputedStyle(outline).display !== 'none',
+        outlineRows: outline && outline.shadowRoot ? outline.shadowRoot.querySelectorAll('.row').length : 0,
+        outlineVisible: outline && outline.shadowRoot
+          ? [...outline.shadowRoot.querySelectorAll('.row')].filter(r => r.style.display !== 'none').length : 0,
+        scrollTop: Math.round(scroller ? scroller.scrollTop : window.scrollY),
+        maxScroll: scroller ? Math.round(scroller.scrollHeight - scroller.clientHeight) : 0,
+        topTurn: turns[3] ? Math.round(turns[3].getBoundingClientRect().top) : null,
+        docOverflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
+      };
+    })())`);
+  };
+
+  const nav = await navState();
+  expect('message rail mounts with one dot per turn', nav.rail && nav.dots === 6, nav.dots);
+
+  const dotPoint = async i => evalJson(ws, `JSON.stringify((() => {
+    const rail = document.getElementById('sve-rail-host');
+    const dot = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.dot')[${i}] : null;
+    if (!dot) return null;
+    const r = dot.getBoundingClientRect();
+    return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
+  })())`);
+
+  const clickDot = async i => {
+    const p = await dotPoint(i);
+    if (!p) return navState();
+    await rpc(ws, 'Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    await rpc(ws, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
+    await sleep(450);
+    return navState();
+  };
+
+  /* A hold is a press held past 520ms. Synthetic MouseEvents drive the same
+   * handler a real press does; a CDP press into a shadow root is flaky in
+   * headless Chrome (measured: the press sometimes never lands), and this
+   * suite needs the hold to be deterministic. The 520ms timer is polled for
+   * rather than assumed: the fixture tab is backgrounded behind the popup
+   * tab, and Chrome throttles background timers. */
+  const holdDot = async i => {
+    const before = (await navState()).starred;
+    await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+      const rail = document.getElementById('sve-rail-host');
+      const dot = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.dot')[${i}] : null;
+      if (!dot) return 'no-dot';
+      dot.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      dot.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      return 'held';
+    })()`, returnByValue: true });
+    let after = before;
+    for (let n = 0; n < 12 && after === before; n++) {
+      await sleep(250);
+      after = (await navState()).starred;
+    }
+    await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+      const rail = document.getElementById('sve-rail-host');
+      const dot = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.dot')[${i}] : null;
+      if (!dot) return 'no-dot';
+      dot.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      dot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      return 'released';
+    })()`, returnByValue: true });
+    await sleep(400);
+    return navState();
+  };
+
+  const jumped = await clickDot(3); /* turn 4 — the code-bearing answer */
+  expect('clicking a rail dot scrolls the chat to that turn',
+    jumped.scrollTop > 100 && jumped.topTurn > -30 && jumped.topTurn < 90,
+    { scrollTop: jumped.scrollTop, top: jumped.topTurn });
+
+  const pressKey = async (key, vk, modifiers = 0, times = 1) => {
+    for (let n = 0; n < times; n++) {
+      await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyDown', key, code: 'Key' + String(key).toUpperCase(), text: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers });
+      await rpc(ws, 'Input.dispatchKeyEvent', { type: 'keyUp', key, code: 'Key' + String(key).toUpperCase(), text: key, windowsVirtualKeyCode: vk, nativeVirtualKeyCode: vk, modifiers });
+    }
+    await sleep(450);
+    return navState();
+  };
+
+  const atTop = await pressKey('g', 71, 0, 2);
+  expect('gg jumps to the first turn', atTop.scrollTop < 20 && atTop.current === 0, { scrollTop: atTop.scrollTop, current: atTop.current });
+  const nextTurn = await pressKey('j', 74);
+  expect('j moves to the next turn', nextTurn.scrollTop > 20 && nextTurn.current === 1, { scrollTop: nextTurn.scrollTop, current: nextTurn.current });
+  const backTurn = await pressKey('k', 75);
+  expect('k moves back to the previous turn', backTurn.scrollTop < 20 && backTurn.current === 0, { scrollTop: backTurn.scrollTop, current: backTurn.current });
+  const atBottom = await pressKey('G', 71);
+  expect('G jumps to the last turn', atBottom.scrollTop >= atBottom.maxScroll - 5, { top: atBottom.scrollTop, max: atBottom.maxScroll });
+
+  /* the hold is driven with synthetic MouseEvents: a CDP press into a shadow
+   * root proved flaky in headless (the press sometimes never arrives), while
+   * the click path is stable — see holdDot below. */
+  const starred = await holdDot(0);
+  expect('holding a rail dot bookmarks the turn', starred.starred === 1, starred.starred);
+  expect('the bookmark does not add document overflow', starred.docOverflowX === 0, starred.docOverflowX);
+
+  await rpc(ws, 'Page.reload', { ignoreCache: true });
+  await waitState(ws, s => s.theme && s.fab, 20000);
+  await sleep(700);
+  const afterReload = await navState();
+  expect('the bookmark comes back after a reload', afterReload.starred === 1, afterReload.starred);
+
+  const unstarred = await holdDot(0);
+  expect('holding the dot again removes the bookmark', unstarred.starred === 0, unstarred.starred);
+
+  /* Alt+Shift+O opens the outline: every prompt, and the headings under it */
+  await pressKey('o', 79, 1 | 8);
+  const outline = await navState();
+  expect('Alt+Shift+O opens the conversation outline', outline.outlineOpen, outline.outlineOpen);
+  expect('the outline lists every prompt and the headings under it', outline.outlineRows === 8, outline.outlineRows);
+
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    const o = document.getElementById('sve-outline-host');
+    const s = o.shadowRoot.querySelector('.search');
+    s.value = 'collision';
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+    return 'ok';
+  })()`, returnByValue: true });
+  await sleep(350);
+  const filtered = await navState();
+  expect('filtering keeps a matching heading and the prompt it belongs to', filtered.outlineVisible === 2, filtered.outlineVisible);
+
+  /* clear the filter, then jump from an entry */
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    const o = document.getElementById('sve-outline-host');
+    const s = o.shadowRoot.querySelector('.search');
+    s.value = '';
+    s.dispatchEvent(new Event('input', { bubbles: true }));
+    return 'ok';
+  })()`, returnByValue: true });
+  await pressKey('G', 71);
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    const o = document.getElementById('sve-outline-host');
+    const row = [...o.shadowRoot.querySelectorAll('.row')].find(r => r.dataset.turn === undefined);
+    if (row) row.click();
+    return row ? row.dataset.i : 'none';
+  })()`, returnByValue: true });
+  await sleep(500);
+  const fromOutline = await navState();
+  expect('clicking an outline entry scrolls to that turn', fromOutline.scrollTop < 20 && fromOutline.current === 0, { scrollTop: fromOutline.scrollTop, current: fromOutline.current });
+
+  /* the toggles, through the real popup, and across a reload */
+  await popupEval(`(() => { const t = document.querySelector('#showRail'); if (!t) return 'missing'; t.checked = false; t.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
+  const railOff = await navState();
+  expect('the rail can be switched off from the popup', !railOff.rail, railOff.rail);
+
+  await rpc(ws, 'Page.reload', { ignoreCache: true });
+  await waitState(ws, s => s.theme && s.fab, 20000);
+  await sleep(600);
+  const stillOff = await navState();
+  expect('the rail stays off after a reload', !stillOff.rail, stillOff.rail);
+
+  await popupEval(`(() => { const t = document.querySelector('#showRail'); if (!t) return 'missing'; t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
+  const railOn = await navState();
+  expect('the rail comes back when switched on', railOn.rail && railOn.dots === 6, railOn.dots);
+
+  /* an empty chat mounts nothing */
+  await rpc(ws, 'Page.navigate', { url: ORIGIN + '/empty.html' });
+  await waitState(ws, s => s.theme && s.fab, 20000);
+  await sleep(600);
+  const emptyChat = await navState();
+  expect('a chat with no messages mounts no rail', !emptyChat.rail, emptyChat.rail);
+
+  /* back to the populated fixture for the remaining checks */
+  await rpc(ws, 'Page.navigate', { url: ORIGIN + '/' });
+  await waitState(ws, s => s.theme && s.fab, 20000);
+  await sleep(600);
 
   /* put the page back to its defaults for the screenshots below */
   await setSelect('codeFont', 'matter-mono');

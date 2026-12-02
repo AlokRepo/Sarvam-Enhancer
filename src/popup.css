@@ -179,6 +179,22 @@ select option { background: var(--p-card); color: var(--p-text); }
 
 footer { border-top: 1px solid var(--p-border); padding-top: 10px; }
 .hint { margin: 2px 0 0; color: var(--p-muted); font-size: 10.5px; line-height: 1.5; }
+
+/* bookmark list under Navigation */
+.bmlist { display: flex; flex-direction: column; gap: 4px; margin-top: 6px; }
+.bmlist .empty { color: var(--p-muted); font-size: 11px; padding: 2px 0; }
+.bm {
+  display: flex; align-items: center; gap: 6px;
+  border: 1px solid var(--p-border); border-radius: 8px; padding: 5px 6px;
+  background: var(--p-card);
+}
+.bm .t { flex: 1 1 auto; min-width: 0; font-size: 11.5px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.bm .where { color: var(--p-muted); font-size: 9.5px; }
+.bm button {
+  border: 1px solid var(--p-border); background: transparent; color: var(--p-text);
+  border-radius: 6px; font-size: 10.5px; padding: 2px 6px; cursor: pointer;
+}
+.bm button:hover { border-color: var(--p-accent); color: var(--p-accent); }
 kbd {
   font: inherit; font-size: 10px; padding: 1px 4px;
   border: 1px solid var(--p-border); border-bottom-width: 2px;

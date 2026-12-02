@@ -15,7 +15,9 @@
     codeFont: 'matter-mono',
     showLineNumbers: false,
     textSize: 16,
-    textFont: 'matter'
+    textFont: 'matter',
+    showRail: true,
+    showOutline: true
   };
 
   /* Indus drives every typeface through two of its own custom properties:
@@ -91,7 +93,9 @@
         codeFont: settings.codeFont,
         showLineNumbers: settings.showLineNumbers,
         textSize: settings.textSize,
-        textFont: settings.textFont
+        textFont: settings.textFont,
+        showRail: settings.showRail,
+        showOutline: settings.showOutline
       }));
     } catch (_) {}
   }
@@ -185,6 +189,8 @@
     } else {
       removeLineNumbers();
     }
+    if (settings.showRail) rebuildNav(); else removeRail();
+    if (!settings.showOutline) toggleOutline(false);
     if (panelOpen && refreshPanel) refreshPanel();
     scheduleCodeScan();
   }
@@ -492,6 +498,464 @@
     }
   }
 
+  /* ---------------- message navigation ----------------
+   * A long Cowork thread is one column of turns with no way back to the turn
+   * you remember. Indus marks each user turn `data-indus-user-anchor` and each
+   * answer `data-turn-block` (both valueless), so a turn can be addressed by
+   * its index plus a hash of its text — there is no per-message id to lean on.
+   * The messages scroll inside `.chat-scrollbar-overlay`, not the document,
+   * so jumps go through scrollIntoView, which moves whichever ancestor
+   * actually scrolls. */
+
+  const TURN_SEL = '[data-indus-user-anchor], [data-turn-block]';
+  const BOOKMARK_KEY = 'sve:bookmarks';
+  let bookmarks = {};
+  let railHost = null;
+  let railRenderFn = null;
+  let outlineHost = null;
+  let outlineOpen = false;
+  let outlineRenderFn = null;
+  let turnsCache = [];
+  let scrollEl = null;
+  let navRaf = 0;
+  let navTimer = 0;
+  let pendingG = 0;
+
+  function chatKey() { return location.pathname; }
+
+  function hash8(s) {
+    let h = 2166136261;
+    for (let i = 0; i < s.length; i++) {
+      h ^= s.charCodeAt(i);
+      h = Math.imul(h, 16777619);
+    }
+    return (h >>> 0).toString(36).padStart(7, '0').slice(0, 7);
+  }
+
+  function turnLabel(el) {
+    const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    return t.length > 52 ? t.slice(0, 52) + '…' : t;
+  }
+
+  function escapeHtml(s) {
+    const names = { 38: "amp", 60: "lt", 62: "gt", 34: "quot", 39: "#39" };
+    return String(s).replace(/[&<>"']/g, c => "&" + names[c.charCodeAt(0)] + ";");
+  }
+
+  /* querySelectorAll returns the markers in document order already — user,
+   * answer, user, answer … — and sorting them again is how a reversed turn
+   * list gets shipped. A wrapper that itself matches (some builds group a
+   * pair) is dropped in favour of the outermost element, so one turn is never
+   * counted twice. */
+  function readTurns() {
+    const els = [...document.querySelectorAll(TURN_SEL)]
+      .filter(el => !el.parentElement || !el.parentElement.closest(TURN_SEL));
+    const key = chatKey();
+    return els.map((el, i) => ({
+      el,
+      index: i,
+      role: el.hasAttribute('data-indus-user-anchor') ? 'user' : 'resp',
+      id: key + ':' + i + ':' + hash8(el.textContent || '')
+    }));
+  }
+
+  function findScroller(from) {
+    let el = from && from.parentElement;
+    while (el && el !== document.body) {
+      const cs = getComputedStyle(el);
+      if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 8) return el;
+      el = el.parentElement;
+    }
+    return null;
+  }
+
+  function jumpToEl(el) {
+    if (!el) return;
+    el.scrollIntoView({ behavior: 'auto', block: 'start' });
+    el.classList.remove('sve-flash');
+    void el.offsetWidth;
+    el.classList.add('sve-flash');
+    window.setTimeout(() => el.classList.remove('sve-flash'), 1300);
+    /* mark the landed-on dot immediately: the scroll listener's rAF may not
+     * have run yet, and the reader sees the rail the moment the jump lands */
+    updateCurrentDot();
+  }
+
+  function currentIndex() {
+    let current = 0;
+    turnsCache.forEach((t, i) => {
+      const r = t.el.getBoundingClientRect();
+      if (r.top <= 90 && r.bottom > 0) current = i;
+    });
+    return current;
+  }
+
+  function toggleStar(turn) {
+    if (!turn) return;
+    if (bookmarks[turn.id]) delete bookmarks[turn.id];
+    else bookmarks[turn.id] = {
+      chat: chatKey(),
+      index: turn.index,
+      role: turn.role,
+      label: turnLabel(turn.el),
+      createdAt: Date.now()
+    };
+    persistBookmarks();
+  }
+
+  function persistBookmarks() {
+    if (hasStorage) {
+      try { chrome.storage.sync.set({ [BOOKMARK_KEY]: bookmarks }); } catch (_) {}
+    }
+    syncStars();
+    if (railRenderFn) railRenderFn();
+    if (outlineOpen && outlineRenderFn) outlineRenderFn();
+  }
+
+  function syncStars() {
+    document.querySelectorAll('.sve-starred').forEach(el => el.classList.remove('sve-starred'));
+    turnsCache.forEach(t => { if (bookmarks[t.id]) t.el.classList.add('sve-starred'); });
+  }
+
+  /* ---- the rail: one dot per turn, mapped to its place in the scroll ---- */
+
+  const RAIL_STYLE = `
+    :host { all: initial; }
+    .wrap { font-family: "Matter", system-ui, -apple-system, "Segoe UI", sans-serif; }
+    .strip { position: relative; width: 14px; }
+    .dot {
+      position: absolute; left: 3px; width: 8px; height: 8px; margin-top: -4px;
+      border-radius: 50%; padding: 0; border: 1px solid var(--sve-border, #ccc);
+      background: transparent; cursor: pointer; transition: transform .12s ease;
+    }
+    .dot:hover { transform: scale(1.5); }
+    .dot.u { background: var(--sve-accent, #516cdc); border-color: var(--sve-accent, #516cdc); }
+    .dot.r { width: 5px; height: 5px; left: 4.5px; opacity: .55; }
+    .dot.s { box-shadow: 0 0 0 2px var(--sve-accent, #516cdc); }
+    .dot[aria-current="true"] { transform: scale(1.6); }
+    .open {
+      position: absolute; left: 0; bottom: -26px; width: 14px; height: 18px;
+      font: 600 10px/1 system-ui, sans-serif; color: var(--sve-muted, #888);
+      background: var(--sve-card, #fff); border: 1px solid var(--sve-border, #ddd);
+      border-radius: 6px; cursor: pointer; padding: 0;
+    }
+    .open:hover { color: var(--sve-accent, #516cdc); }
+  `;
+
+  function removeRail() {
+    if (railHost) { railHost.remove(); railHost = null; railRenderFn = null; }
+  }
+
+  function ensureRail() {
+    if (!settings.showRail) return removeRail();
+    if (railHost) return;
+    if (!document.body) return;
+
+    railHost = document.createElement('div');
+    railHost.id = 'sve-rail-host';
+    railHost.style.cssText = 'position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:2147482000;';
+    const shadow = railHost.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<style>' + RAIL_STYLE + '</style>' +
+      '<div class="wrap"><div class="strip" role="list" aria-label="Conversation turns"></div>' +
+      '<button class="open" type="button" title="Conversation outline (Alt+Shift+O)">≡</button></div>';
+
+    const strip = shadow.querySelector('.strip');
+    const openBtn = shadow.querySelector('.open');
+    openBtn.addEventListener('click', () => toggleOutline());
+
+    let pressTimer = 0;
+    let longFired = false;
+    /* One press handler behind both event families: a CDP-driven click in a
+     * headless Chrome fires mouse events but not pointer events, and either
+     * one alone must arm the hold. Clearing first means a press that produces
+     * both still arms exactly one timer. */
+    const startPress = i => {
+      window.clearTimeout(pressTimer);
+      longFired = false;
+      pressTimer = window.setTimeout(() => {
+        longFired = true;
+        toggleStar(turnsCache[i]);
+      }, 520);
+    };
+    const dotIndex = e => {
+      const dot = e.target.closest && e.target.closest('.dot');
+      return dot ? Number(dot.dataset.i) : -1;
+    };
+    ['pointerdown', 'mousedown'].forEach(ev =>
+      strip.addEventListener(ev, e => { const i = dotIndex(e); if (i >= 0) startPress(i); }));
+    ['pointerup', 'pointerleave', 'pointercancel', 'mouseup', 'mouseleave'].forEach(ev =>
+      strip.addEventListener(ev, () => window.clearTimeout(pressTimer)));
+    strip.addEventListener('click', e => {
+      const i = dotIndex(e);
+      if (i < 0) return;
+      if (longFired) { longFired = false; return; }
+      jumpToEl(turnsCache[i] && turnsCache[i].el);
+    });
+
+    document.body.appendChild(railHost);
+  }
+
+  function renderRail() {
+    if (!railHost || !settings.showRail) return;
+    const strip = railHost.shadowRoot && railHost.shadowRoot.querySelector('.strip');
+    if (!strip) return;
+    if (!turnsCache.length) { removeRail(); return; }
+
+    scrollEl = findScroller(turnsCache[0].el);
+    const sRect = scrollEl ? scrollEl.getBoundingClientRect().top : 0;
+    const contentH = scrollEl ? scrollEl.scrollHeight : document.documentElement.scrollHeight;
+    const stripH = Math.max(120, Math.min(Math.round(window.innerHeight * 0.6), 480));
+    strip.style.height = stripH + 'px';
+
+    strip.innerHTML = turnsCache.map((t, i) => {
+      const r = t.el.getBoundingClientRect();
+      const top = scrollEl ? r.top + scrollEl.scrollTop - sRect : r.top + window.scrollY;
+      const frac = contentH > 0 ? Math.min(1, top / contentH) : i / turnsCache.length;
+      const star = bookmarks[t.id] ? ' s' : '';
+      const label = turnLabel(t.el);
+      return '<button type="button" class="dot ' + t.role + star + '" data-i="' + i + '" ' +
+        'style="top:' + (frac * 100).toFixed(2) + '%" title="' + escapeHtml(label) + '" ' +
+        'aria-label="Turn ' + (i + 1) + ': ' + escapeHtml(label) + '" ' +
+        'aria-pressed="' + (bookmarks[t.id] ? 'true' : 'false') + '"></button>';
+    }).join('');
+
+    updateCurrentDot();
+  }
+
+  function updateCurrentDot() {
+    if (!railHost || !turnsCache.length) return;
+    const dots = railHost.shadowRoot ? railHost.shadowRoot.querySelectorAll('.dot') : [];
+    if (!dots.length) return;
+    const current = currentIndex();
+    dots.forEach((d, i) => d.setAttribute('aria-current', String(i === current)));
+  }
+
+  /* ---- the outline: every prompt, and the headings under it ---- */
+
+  const OUTLINE_STYLE = `
+    :host { all: initial; }
+    .wrap {
+      font-family: "Matter", system-ui, -apple-system, "Segoe UI", sans-serif;
+      width: 300px; max-height: min(70vh, 620px); display: flex; flex-direction: column;
+      background: var(--sve-card, #fff); border: 1px solid var(--sve-border, #ddd);
+      border-radius: 12px; box-shadow: 0 18px 50px rgba(0,0,0,.28); overflow: hidden;
+    }
+    .head { display: flex; align-items: center; gap: 8px; padding: 8px 10px 6px; }
+    .head b { font-size: 12px; letter-spacing: .04em; text-transform: uppercase; opacity: .6; flex: 1; }
+    .head button { border: 0; background: transparent; color: var(--sve-muted, #888); cursor: pointer; font-size: 13px; }
+    .search { margin: 0 10px 8px; padding: 5px 8px; font-size: 12px; border-radius: 8px;
+              border: 1px solid var(--sve-border, #ddd); background: var(--sve-bg, #fff); color: var(--sve-text, #111); }
+    .list { overflow-y: auto; padding: 0 6px 8px; }
+    .row { display: flex; align-items: center; gap: 6px; width: 100%; text-align: left;
+           padding: 5px 7px; border: 0; border-radius: 8px; cursor: pointer; background: transparent;
+           color: var(--sve-text, #111); font: 13px/1.35 inherit; }
+    .row:hover { background: var(--sve-border, #eee); }
+    .row .t { flex: 1 1 auto; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+    .row .star { border: 0; background: transparent; cursor: pointer; color: var(--sve-muted, #aaa);
+                 font-size: 12px; padding: 0 2px; }
+    .row .star[aria-pressed="true"] { color: var(--sve-accent, #516cdc); }
+    .row.head { padding-left: 18px; font-size: 12px; color: var(--sve-muted, #777); }
+    .empty { padding: 10px; font-size: 12px; color: var(--sve-muted, #888); }
+  `;
+
+  function removeOutline() {
+    if (outlineHost) { outlineHost.remove(); outlineHost = null; outlineRenderFn = null; }
+    outlineOpen = false;
+  }
+
+  function ensureOutline() {
+    if (outlineHost) return;
+    if (!document.body) return;
+    outlineHost = document.createElement('div');
+    outlineHost.id = 'sve-outline-host';
+    outlineHost.style.cssText = 'position:fixed;right:34px;top:56px;z-index:2147482000;display:none;';
+    const shadow = outlineHost.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<style>' + OUTLINE_STYLE + '</style>' +
+      '<div class="wrap" role="dialog" aria-label="Conversation outline">' +
+        '<div class="head"><b>Outline</b><button type="button" class="close" title="Close">✕</button></div>' +
+        '<input class="search" type="search" placeholder="Filter this conversation…" aria-label="Filter">' +
+        '<div class="list"></div>' +
+      '</div>';
+
+    shadow.querySelector('.close').addEventListener('click', () => toggleOutline(false));
+    const search = shadow.querySelector('.search');
+    search.addEventListener('input', () => {
+      const q = search.value.trim().toLowerCase();
+      const rows = [...shadow.querySelectorAll('.row')];
+      rows.forEach(row => {
+        row.style.display = !q || row.dataset.text.includes(q) ? '' : 'none';
+      });
+      /* a turn row stays visible when one of its own headings matches, so
+       * filtering by a heading keeps the prompt it belongs to */
+      const groups = new Map();
+      rows.forEach(row => {
+        const g = row.dataset.keep;
+        if (!g) return;
+        if (!groups.has(g)) groups.set(g, []);
+        groups.get(g).push(row);
+      });
+      groups.forEach(groupRows => {
+        const turnRow = groupRows.find(r => r.dataset.turn === undefined);
+        if (!turnRow || turnRow.style.display !== 'none') return;
+        const headVisible = groupRows.some(r => r !== turnRow && r.style.display !== 'none');
+        if (headVisible) turnRow.style.display = '';
+      });
+    });
+    document.body.appendChild(outlineHost);
+  }
+
+  function renderOutline() {
+    if (!outlineHost || !outlineOpen) return;
+    const list = outlineHost.shadowRoot && outlineHost.shadowRoot.querySelector('.list');
+    if (!list) return;
+    if (!turnsCache.length) { list.innerHTML = '<div class="empty">No messages in this chat yet.</div>'; return; }
+
+    const rows = [];
+    let group = 0;
+    let lastUserRow = null;
+    turnsCache.forEach(t => {
+      if (t.role === 'user') {
+        group++;
+        const label = turnLabel(t.el);
+        rows.push('<button type="button" class="row" data-i="' + t.index + '" data-text="' + escapeHtml(label.toLowerCase()) + '" data-keep="' + group + '">' +
+          '<span class="t">' + escapeHtml(label) + '</span>' +
+          '<span class="star" data-i="' + t.index + '" aria-pressed="' + (bookmarks[t.id] ? 'true' : 'false') + '" title="Bookmark this turn">★</span></button>');
+        lastUserRow = group;
+      } else {
+        const heads = [...t.el.querySelectorAll('h1, h2, h3, h4')].slice(0, 8);
+        heads.forEach(h => {
+          const text = (h.textContent || '').replace(/\s+/g, ' ').trim();
+          if (!text) return;
+          rows.push('<button type="button" class="row head" data-el="' + heads.indexOf(h) + '" data-turn="' + t.index + '" data-keep="' + group + '" data-text="' + escapeHtml(text.toLowerCase()) + '">' +
+            '<span class="t">' + escapeHtml(text) + '</span></button>');
+        });
+      }
+    });
+    list.innerHTML = rows.join('') || '<div class="empty">No messages in this chat yet.</div>';
+  }
+
+  function toggleOutline(force) {
+    const want = force === undefined ? !outlineOpen : force;
+    if (!want) return removeOutline();
+    ensureOutline();
+    if (!outlineHost) return;
+    outlineOpen = true;
+    outlineHost.style.display = '';
+    renderOutline();
+    const search = outlineHost.shadowRoot && outlineHost.shadowRoot.querySelector('.search');
+    if (search) search.focus();
+  }
+
+  /* outline clicks: turn rows jump, heading rows jump to the heading, stars
+   * toggle. A shadow root retargets its events to the host, so the path is
+   * read with composedPath() — closest() would only ever see the host. */
+  document.addEventListener('click', e => {
+    if (!outlineHost || !outlineOpen) return;
+    const path = e.composedPath ? e.composedPath() : [];
+    const inOutline = path.includes(outlineHost);
+    const inRail = !!railHost && path.includes(railHost);
+    if (!inOutline && !inRail) { toggleOutline(false); return; }
+    if (!inOutline) return;
+    const star = path.find(n => n.classList && n.classList.contains('star'));
+    const row = path.find(n => n.classList && n.classList.contains('row'));
+    if (star) {
+      e.preventDefault();
+      e.stopPropagation();
+      toggleStar(turnsCache[Number(star.dataset.i)]);
+      return;
+    }
+    if (!row) return;
+    if (row.dataset.turn !== undefined) {
+      const turn = turnsCache[Number(row.dataset.turn)];
+      const heads = turn ? [...turn.el.querySelectorAll('h1, h2, h3, h4')] : [];
+      jumpToEl(heads[Number(row.dataset.el)] || (turn && turn.el));
+    } else {
+      jumpToEl(turnsCache[Number(row.dataset.i)] && turnsCache[Number(row.dataset.i)].el);
+    }
+  }, true);
+
+  function rebuildNav() {
+    const turns = readTurns();
+    const chat = chatKey();
+    turns._chat = chat;
+    if (chat !== (turnsCache._chat || '')) {
+      /* navigating to another chat: last chat's highlights are meaningless */
+      document.querySelectorAll('.sve-starred').forEach(el => el.classList.remove('sve-starred'));
+    }
+    turnsCache = turns;
+    syncStars();
+    if (settings.showRail) ensureRail(); else removeRail();
+    if (railHost) renderRail();
+    if (outlineOpen) renderOutline();
+    updateCurrentDot();
+  }
+
+  function scheduleNav() {
+    if (navTimer) window.clearTimeout(navTimer);
+    navTimer = window.setTimeout(() => {
+      navTimer = 0;
+      rebuildNav();
+    }, 250);
+  }
+
+  window.addEventListener('scroll', () => {
+    if (navRaf) return;
+    navRaf = window.requestAnimationFrame(() => { navRaf = 0; updateCurrentDot(); });
+  }, { capture: true, passive: true });
+
+  /* j/k between turns, gg/GG to the ends — never while the reader is typing.
+   * A click on a rail dot leaves focus inside the shadow root, and a keydown
+   * then retargets to the host — a guard that looked for our own hosts would
+   * swallow every key after the first click. composedPath() sees the real
+   * focused element, so only our search box counts as "typing here". */
+  function onNavKey(e) {
+    const path = e.composedPath ? e.composedPath() : [];
+    const inOurSearch = path.some(n => n && n.tagName === 'INPUT');
+    if (inOurSearch) return;
+    const t = e.target;
+    const typing = !!t && (t.isContentEditable || /^(input|textarea|select)$/i.test(t.tagName || ''));
+    if (typing) return;
+
+    if (e.altKey && e.shiftKey && (e.key === 'o' || e.key === 'O')) {
+      e.preventDefault();
+      toggleOutline();
+      return;
+    }
+    if (e.key === 'Escape' && outlineOpen) { e.preventDefault(); toggleOutline(false); return; }
+    if (e.ctrlKey || e.metaKey || e.altKey) return;
+    if (!turnsCache.length) return;
+
+    const now = Date.now();
+    if (e.key === 'g' && !e.shiftKey) {
+      if (now - pendingG < 700) { e.preventDefault(); pendingG = 0; jumpToEl(turnsCache[0].el); }
+      else pendingG = now;
+      return;
+    }
+    pendingG = 0;
+
+    if (e.key === 'G') { e.preventDefault(); jumpToEl(turnsCache[turnsCache.length - 1].el); return; }
+    if (e.key === 'j' || e.key === 'k') {
+      e.preventDefault();
+      const cur = currentIndex();
+      const next = e.key === 'j'
+        ? Math.min(turnsCache.length - 1, cur + 1)
+        : Math.max(0, cur - 1);
+      jumpToEl(turnsCache[next].el);
+    }
+  }
+
+  function loadBookmarks() {
+    return new Promise(resolve => {
+      if (!hasStorage) return resolve();
+      try {
+        chrome.storage.sync.get(BOOKMARK_KEY, value => {
+          bookmarks = (value && value[BOOKMARK_KEY]) || {};
+          resolve();
+        });
+      } catch (_) { resolve(); }
+    });
+  }
+
   /* ---------------- winter snowfall ---------------- */
 
   /* Three composited layers under #sve-snow, styled by theme.css. The element
@@ -633,7 +1097,7 @@
       applyAll();
     }
 
-    await loadSettings();
+    await Promise.all([loadSettings(), loadBookmarks()]);
     applyAll();
 
     /* The SPA may hydrate and rewrite the class after us. */
@@ -647,6 +1111,10 @@
     if (hasStorage && chrome.storage.onChanged) {
       chrome.storage.onChanged.addListener((changes, area) => {
         if (area !== 'sync') return;
+        if (changes[BOOKMARK_KEY]) {
+          bookmarks = changes[BOOKMARK_KEY].newValue || {};
+          rebuildNav();
+        }
         for (const key of Object.keys(changes)) settings[key] = changes[key].newValue;
         settings.snow = normSnow(settings.snow);
         writeCache();
@@ -655,11 +1123,19 @@
       });
     }
 
-    document.addEventListener('keydown', onKey, true);
+    /* window capture, not document: the app's own shortcut handling runs in a
+     * window-phase capture listener, so a document listener here never sees an
+     * unmodified key — Alt+Shift+O survived (the app ignores modified keys)
+     * while j, k, g and G were swallowed. The theme shortcut lives here for
+     * the same reason. */
+    window.addEventListener('keydown', onNavKey, true);
+    window.addEventListener('keydown', onKey, true);
     document.addEventListener('visibilitychange', syncSnowPlayback);
 
-    /* code blocks stream in; rescan when the DOM changes */
-    new MutationObserver(() => scheduleCodeScan()).observe(root, { childList: true, subtree: true });
+    /* code blocks and answers stream in; rescan when the DOM changes — the
+     * same debounce feeds the line numbers, the unknown-token contrast lift
+     * and the message rail, so a long answer costs one pass, not three. */
+    new MutationObserver(() => { scheduleCodeScan(); scheduleNav(); }).observe(root, { childList: true, subtree: true });
 
     /* handle export chat message from popup */
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
@@ -672,9 +1148,17 @@
         }
         return true; // async response
       }
+      /* the popup's bookmark list jumps inside the open chat: the turn keys
+       * are index+hash, and only the page knows where the turns are now. */
+      if (msg?.type === 'SVE_JUMP_BOOKMARK') {
+        const turn = turnsCache.find(t => t.id === msg.key);
+        if (turn) jumpToEl(turn.el);
+        sendResponse({ ok: Boolean(turn) });
+        return true;
+      }
     });
 
-    window.addEventListener('DOMContentLoaded', () => { ensureFab(); ensureSnow(); syncFabIcon(); });
+    window.addEventListener('DOMContentLoaded', () => { ensureFab(); ensureSnow(); syncFabIcon(); rebuildNav(); });
     ensureSnow();
     syncFabIcon();
   }

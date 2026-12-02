@@ -209,6 +209,30 @@ html[data-sve-theme] :not(pre) > code {
   padding: 0.1em 0.35em;
 }
 
+/* ---------- message navigation ---------- */
+
+/* A starred turn keeps a thin accent rail so it can be spotted while
+ * scrolling; the class rides on the app's own turn wrapper. */
+html[data-sve-theme] .sve-starred {
+  box-shadow: inset 2px 0 0 var(--sve-accent);
+  border-radius: 8px;
+}
+
+/* jumpToEl() flashes the turn it landed on */
+html[data-sve-theme] .sve-flash {
+  animation: sve-flash 1.3s ease-out;
+}
+@keyframes sve-flash {
+  from { background: color-mix(in srgb, var(--sve-accent) 26%, transparent); }
+  to   { background: transparent; }
+}
+
+/* so a jumped-to turn is not flush against the top edge */
+html[data-sve-theme] [data-indus-user-anchor],
+html[data-sve-theme] [data-turn-block] {
+  scroll-margin-top: 14px;
+}
+
 /* ==========================================================================
    Winter Special — snowfall, frost and aurora
    --------------------------------------------------------------------------

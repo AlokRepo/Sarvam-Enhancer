@@ -43,6 +43,15 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
   (`calc(--tatva-font-size-base + Npx)`), so the setting drives that scale too.
 - **Line numbers** — one number per visible line, on Indus' own line elements, so the numbering
   matches the code exactly. New code blocks get numbered as they arrive.
+- **Message rail** — one dot per turn down the right edge; click to jump to that turn (with a
+  highlight), hover for a preview, and the turn you are reading stays marked. **Hold a dot** to
+  bookmark the turn.
+- **Conversation outline** — `Alt`+`Shift`+`O` (or the rail's list button) opens a panel listing
+  every prompt with the headings under its answer; click to jump, type to filter. Bookmarks
+  from the rail appear here too, and in the popup under **Navigation → Bookmarks** with Jump and
+  Remove.
+- **Keyboard** — `j`/`k` move between turns, `gg` jumps to the first, `G` to the last. The keys
+  stay out of the way while you type: they only work once you have clicked in the transcript.
 - **Conversation export** — one-click Markdown export (copies to clipboard + downloads `.md`).
 - **Settings portability** — export/import all settings as JSON.
 - **Floating button** — same theme list without leaving the page.
@@ -153,6 +162,15 @@ and the root font-size carries the rem-based surfaces (the inline code chip, the
 header) with it. Measured on the live app: the sidebar keeps its width, the chat column keeps
 its width, and nothing overflows at any size in the range.
 
+**Finding your place in a long thread.** Indus marks each user turn
+`data-indus-user-anchor` and each answer `[data-turn-block]` — both valueless, so a turn has no
+id to lean on. The extension addresses a turn by its index plus a hash of its text (that is what
+a bookmark stores), lists the turns as a rail of dots, and jumps with `scrollIntoView`, which
+moves the container that actually scrolls — the messages live inside `.chat-scrollbar-overlay`,
+the document itself never scrolls. The shortcuts listen on `window` in the capture phase,
+because the app's own shortcut handling runs there and swallows unmodified keys before a
+document listener would see them.
+
 **Shiki remapping.** Six code colours per theme are mapped onto the known GitHub-Light
 palette by overriding `--sdm-c` / `--shiki-dark` on inline-style-matched spans. A custom
 property carrying `!important` beats the inline declaration, so no DOM rewriting is needed.
@@ -185,11 +203,12 @@ then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
 | Viewports 480 / 768 / 1100 / 1536px | floating button never covers the send button |
 | Settings page, profile menu, Token Factory modal | themed, worst 6.15:1 |
 | Appearance setting in the app | **none exists** — this extension is the only mechanism |
+| Long-thread navigation on a completed chat | rail dots, `gg` lands the first turn (scrollTop 10, held over 1.1s), hold-to-star writes a bookmark, the popup's Jump lands on it |
 
 The build and tests that back this:
 
 ```powershell
-npm test        # 709 contrast/CSS assertions + 38 manifest-wiring checks + stale-CSS guard + snow performance guards
+npm test        # 709 contrast/CSS assertions + 76 manifest-wiring checks + stale-CSS guard + snow performance guards
 npm run e2e     # loads the unpacked extension in a real Chrome via CDP
 npm run check
 ```
@@ -214,7 +233,7 @@ src/content.js             theme lock, storage sync, runtime contrast fallback, 
 src/popup.html|css|js      toolbar UI
 scripts/build-themes.mjs
 test/contrast.test.mjs     709 assertions
-test/manifest.test.mjs     38 wiring + perf checks
+test/manifest.test.mjs     76 wiring + perf checks
 tools/e2e.mjs              Chrome CDP load test
 tools/theme-audit.mjs      design-time audit: accent visibility, role separation
 tools/build-icons.ps1      regenerates icons/ from artwork

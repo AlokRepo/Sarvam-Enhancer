@@ -50,6 +50,29 @@
   </section>
 
   <section>
+    <h2>Navigation</h2>
+    <label class="toggle">
+      <span>Message rail</span>
+      <input id="showRail" type="checkbox">
+      <i class="track" aria-hidden="true"></i>
+    </label>
+    <label class="toggle">
+      <span>Outline panel</span>
+      <input id="showOutline" type="checkbox">
+      <i class="track" aria-hidden="true"></i>
+    </label>
+    <div class="setting">
+      <div class="row">
+        <span>Bookmarks</span>
+        <span id="bmCount" class="muted">0</span>
+      </div>
+      <div id="bmList" class="bmlist"></div>
+      <p class="hint">Hold a rail dot to bookmark a turn. <kbd>j</kbd>/<kbd>k</kbd> move between turns,
+        <kbd>g</kbd><kbd>g</kbd> / <kbd>G</kbd> jump to the ends, <kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>O</kbd> opens the outline.</p>
+    </div>
+  </section>
+
+  <section>
     <h2>Code</h2>
     <div class="row">
       <label for="size">Font size</label>

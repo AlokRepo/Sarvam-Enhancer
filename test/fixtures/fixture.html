@@ -60,6 +60,9 @@
   .composer { margin-top: 22px; padding: 10px 12px; border-radius: 10px;
               background: rgb(var(--tatva-background-primary));
               border: 1px solid rgb(var(--tatva-border-primary)); color: rgb(var(--tatva-content-secondary)); }
+  /* the messages scroll inside this element, not the document — exactly as on
+   the live app, where `.chat-scrollbar-overlay` is the scroll container */
+  .chat-scrollbar-overlay { height: 60vh; overflow-y: auto; }
   .my-4 { display: flex; flex-direction: column; gap: 8px; border-radius: 12px;
           border: 1px solid rgb(var(--tatva-border-primary));
           background: rgb(var(--tatva-background-secondary)); padding: 8px; }
@@ -85,16 +88,43 @@
     <div class="disc"><span class="text-tatva-label-md">Activity</span></div>
   </aside>
   <main>
-    <!-- the composer has its own 720px column, exactly as in the app -->
-    <div class="mx-auto flex w-full max-w-[720px] flex-col gap-tatva-6">
-      <div class="indus-composer w-full">
-        <!-- a ProseMirror editor with a px font-size of its own -->
-        <div class="composer tiptap ProseMirror">Ask anything...</div>
-      </div>
-    </div>
-
-    <!-- the chat column is the one capped at 720px -->
+    <!-- the chat column is the one capped at 720px; it scrolls inside the
+         overlay, so the rail has a real scroll container to work with -->
+    <div class="chat-scrollbar-overlay">
     <div class="flex flex-col gap-tatva-16 mx-auto w-full max-w-[720px] px-0 pb-tatva-28">
+      <!-- turn 1: the user's turn, marked the way Indus marks it -->
+      <div data-indus-user-anchor class="group flex w-full max-w-[95%] flex-col gap-tatva-4 is-user">
+        <div class="ml-auto flex w-fit min-w-0 max-w-[80%] flex-col items-end gap-tatva-4">
+          <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--user">
+            <p>What is a hash table?</p>
+          </div>
+        </div>
+        <div class="ts">10:02</div>
+      </div>
+
+      <!-- turn 2: the answer, with the headings the outline lists -->
+      <div data-turn-block class="flex flex-col gap-tatva-8">
+        <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--response">
+          <h2>A hash table</h2>
+          <p>It maps keys to values so a lookup costs about the same at any size.</p>
+          <h3>Collisions</h3>
+          <p>Two keys can land in one bucket, so each bucket holds a small list.</p>
+        </div>
+        <div class="ts">10:02</div>
+      </div>
+
+      <!-- turn 3 -->
+      <div data-indus-user-anchor class="group flex w-full max-w-[95%] flex-col gap-tatva-4 is-user">
+        <div class="ml-auto flex w-fit min-w-0 max-w-[80%] flex-col items-end gap-tatva-4">
+          <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--user">
+            <p>Show me a short Python example.</p>
+          </div>
+        </div>
+        <div class="ts">10:03</div>
+      </div>
+
+      <!-- turn 4: the existing code-bearing answer, wrapped as Indus wraps it -->
+      <div data-turn-block>
       <div class="group flex w-full max-w-[95%] flex-col gap-tatva-4 is-assistant indus-msg-contain">
         <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--response">
           <p>Here is a compact and reasonably fast version.</p>
@@ -127,6 +157,39 @@
         </div>
         <div class="ts">21:13</div>
         <div class="disc text-tatva-body-xs">AI can make mistakes. Please double-check responses.</div>
+      </div>
+      </div><!-- /turn 4 -->
+
+      <!-- turn 5 -->
+      <div data-indus-user-anchor class="group flex w-full max-w-[95%] flex-col gap-tatva-4 is-user">
+        <div class="ml-auto flex w-fit min-w-0 max-w-[80%] flex-col items-end gap-tatva-4">
+          <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--user">
+            <p>Name three use cases, each under its own heading.</p>
+          </div>
+        </div>
+        <div class="ts">10:04</div>
+      </div>
+
+      <!-- turn 6: a headings-only answer, so the outline has pure headings -->
+      <div data-turn-block class="flex flex-col gap-tatva-8">
+        <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--response">
+          <h2>Dictionaries</h2>
+          <p>Symbol tables and JSON-style records.</p>
+          <h2>Deduplication</h2>
+          <p>Set membership in constant time.</p>
+          <h2>Caching</h2>
+          <p>Frequency counts and memo tables.</p>
+        </div>
+        <div class="ts">10:04</div>
+      </div>
+    </div><!-- /chat column -->
+    </div><!-- /chat-scrollbar-overlay -->
+
+    <!-- the composer has its own 720px column, exactly as in the app -->
+    <div class="mx-auto flex w-full max-w-[720px] flex-col gap-tatva-6">
+      <div class="indus-composer w-full">
+        <!-- a ProseMirror editor with a px font-size of its own -->
+        <div class="composer tiptap ProseMirror">Ask anything...</div>
       </div>
     </div>
   </main>

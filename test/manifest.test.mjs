@@ -139,6 +139,33 @@ const fixtureHtml = readFileSync(join(root, 'test/fixtures/fixture.html'), 'utf8
 check('the fixture carries a block-per-line code block',
   fixtureHtml.includes('display:block; --sdm-c'));
 
+/* Message navigation. Indus marks each user turn `data-indus-user-anchor`
+ * and each answer `[data-turn-block]` — both valueless, so a turn is
+ * addressed by index + a hash of its text, never by an id the app does not
+ * emit. The messages scroll inside `.chat-scrollbar-overlay`, not the
+ * document. */
+check('turns are found through the app\'s own markers',
+  /data-indus-user-anchor/.test(contentJs) && /data-turn-block/.test(contentJs));
+check('a turn key is index plus a content hash',
+  /\+ i \+ ':' \+ hash8/.test(contentJs));
+check('bookmarks have their own storage key',
+  /sve:bookmarks/.test(contentJs) && /sve:bookmarks/.test(popupJs));
+check('the rail mounts in a shadow root', /sve-rail-host/.test(contentJs));
+check('the outline mounts in a shadow root', /sve-outline-host/.test(contentJs));
+check('keyboard navigation exists (j/k/gg/G)',
+  /e\.key === 'j'/.test(contentJs) && /pendingG/.test(contentJs));
+check('the rail never fires while the reader is typing',
+  /isContentEditable/.test(contentJs));
+check('stars are marked on the turn itself', /sve-starred/.test(contentJs) && /sve-starred/.test(themeCss));
+check('the fixture carries the app\'s turn markers',
+  fixtureHtml.includes('data-indus-user-anchor') && fixtureHtml.includes('data-turn-block'));
+check('the fixture scrolls inside an overlay, like the app',
+  /chat-scrollbar-overlay/.test(fixtureHtml));
+for (const id of ['showRail', 'showOutline']) {
+  check(`popup control exists: #${id}`, popupHtml.includes(`id="${id}"`));
+  check(`popup reads #${id}`, popupJs.includes(`$('${id}')`));
+}
+
 if (failures.length) {
   console.log(`\n${failures.length} manifest failure(s) across ${checks} checks`);
   for (const f of failures) console.log('  ✗ ' + f);

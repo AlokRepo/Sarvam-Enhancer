@@ -1,0 +1,58 @@
+<!doctype html>
+<html lang="en" class="light">
+<head>
+<meta charset="utf-8">
+<title>Indus fixture — empty chat</title>
+<style>
+  :root {
+    --background: 0 0% 100%; --foreground: 0 0% 8%; --card: 0 0% 100%;
+    --muted-foreground: 0 0% 32%; --border: 0 0% 90%;
+    --tatva-background-primary: 255 255 255; --tatva-background-secondary: 245 245 245;
+    --tatva-content-primary: 20 20 20; --tatva-content-secondary: 82 82 82;
+    --tatva-content-tertiary: 153 153 153; --tatva-content-quaternary: 179 179 179;
+    --tatva-surface-primary: 245 245 245; --tatva-border-primary: 230 230 230;
+    --tatva-family-matter: "Matter", "Sarvam Indic", system-ui, sans-serif;
+    --tatva-family-mono: "Matter Mono", "Sarvam Indic", ui-monospace, monospace;
+  }
+  html.dark {
+    --background: 0 0% 7%; --foreground: 0 0% 89%; --card: 0 0% 14%;
+    --muted-foreground: 0 0% 40%; --border: 0 0% 20%;
+    --tatva-background-primary: 36 36 36; --tatva-background-secondary: 24 24 24;
+    --tatva-content-primary: 228 228 228; --tatva-content-secondary: 163 163 163;
+    --tatva-content-tertiary: 100 100 100; --tatva-content-quaternary: 66 66 66;
+    --tatva-surface-primary: 18 18 18; --tatva-border-primary: 52 52 52;
+  }
+  code, kbd, samp, pre { font-family: var(--tatva-family-mono); font-size: 1em; }
+  body { margin: 0; font: 14px/1.55 system-ui, sans-serif;
+         font-family: var(--tatva-family-matter);
+         background: rgb(var(--tatva-surface-primary)); color: rgb(var(--tatva-content-primary)); }
+  .max-w-\[720px\] { max-width: 720px; }
+  .text-tatva-body-md { font-size: calc(var(--tatva-font-size-base) + 3px); }
+  .shell { display: flex; min-height: 100vh; }
+  aside { width: 190px; padding: 16px; background: rgb(var(--tatva-background-primary));
+          border-right: 1px solid rgb(var(--tatva-border-primary)); }
+  main { flex: 1; padding: 24px; }
+  .tiptap.ProseMirror { font-size: 16px; }
+  .composer { margin-top: 22px; padding: 10px 12px; border-radius: 10px;
+              background: rgb(var(--tatva-background-primary));
+              border: 1px solid rgb(var(--tatva-border-primary)); color: rgb(var(--tatva-content-secondary)); }
+  .chat-scrollbar-overlay { height: 60vh; overflow-y: auto; }
+</style>
+</head>
+<body>
+<div class="shell">
+  <aside><b>Cowork</b><button type="button"><p class="text-tatva-body-md">New chat</p></button></aside>
+  <main>
+    <!-- the same shell as a fresh chat: a scroll container with no turns in it -->
+    <div class="chat-scrollbar-overlay">
+      <div class="flex flex-col gap-tatva-16 mx-auto w-full max-w-[720px] px-0 pb-tatva-28"></div>
+    </div>
+    <div class="mx-auto flex w-full max-w-[720px] flex-col gap-tatva-6">
+      <div class="indus-composer w-full">
+        <div class="composer tiptap ProseMirror">Ask anything...</div>
+      </div>
+    </div>
+  </main>
+</div>
+</body>
+</html>

@@ -2,11 +2,14 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter' };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter', showRail: true, showOutline: true };
+  const BOOKMARK_KEY = 'sve:bookmarks';
   const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
   const READING_WIDTHS = ['narrow', 'default', 'wide', 'full'];
   const normSnow = v => (v === true ? 'light' : v === false ? 'off' : SNOW_MODES.includes(v) ? v : 'light');
   const seasonal = () => [11, 0, 1].includes(new Date().getMonth());
+  const ENT = { 38: 'amp', 60: 'lt', 62: 'gt', 34: 'quot', 39: '#39' };
+  const esc = s => String(s).replace(/[&<>"']/g, c => '&' + ENT[c.charCodeAt(0)] + ';');
 
   const themes = window.SVE_THEMES || [];
   const byId = window.SVE_THEME_BY_ID || {};
@@ -25,6 +28,10 @@
   const wrap = $('wrap');
   const lineNumbers = $('lineNumbers');
   const fab = $('fab');
+  const showRail = $('showRail');
+  const showOutline = $('showOutline');
+  const bmList = $('bmList');
+  const bmCount = $('bmCount');
   const snowModes = $('snowModes');
   const themeName = $('themeName');
   const seasonHint = $('seasonHint');
@@ -96,6 +103,8 @@
     wrap.checked = !!settings.wrap;
     lineNumbers.checked = !!settings.showLineNumbers;
     fab.checked = !!settings.showFab;
+    showRail.checked = !!settings.showRail;
+    showOutline.checked = !!settings.showOutline;
     const mode = normSnow(settings.snow);
     for (const btn of snowModes.querySelectorAll('button')) {
       btn.setAttribute('aria-checked', String(btn.dataset.snow === mode));
@@ -139,12 +148,61 @@
   wrap.addEventListener('change', () => save({ wrap: wrap.checked }));
   lineNumbers.addEventListener('change', () => save({ showLineNumbers: lineNumbers.checked }));
   fab.addEventListener('change', () => save({ showFab: fab.checked }));
+  showRail.addEventListener('change', () => save({ showRail: showRail.checked }));
+  showOutline.addEventListener('change', () => save({ showOutline: showOutline.checked }));
   snowModes.addEventListener('click', e => {
     const btn = e.target.closest('button[data-snow]');
     if (!btn || btn.disabled) return;
     settings.snow = btn.dataset.snow;
     save({ snow: settings.snow });
     renderControls();
+  });
+
+  /* Bookmarks live in their own storage key (a map of turn-key → entry), so
+   * they are shared by the rail, the outline and this list. Jump is a message
+   * to the open chat: only the page knows where a turn is right now. */
+  function renderBookmarks() {
+    try {
+      chrome.storage.sync.get(BOOKMARK_KEY, value => {
+        const marks = (value && value[BOOKMARK_KEY]) || {};
+        const keys = Object.keys(marks).sort((a, b) => (marks[b].createdAt || 0) - (marks[a].createdAt || 0));
+        bmCount.textContent = String(keys.length);
+        if (!keys.length) {
+          bmList.innerHTML = '<div class="empty">None yet — hold a rail dot in the chat to bookmark a turn.</div>';
+          return;
+        }
+        bmList.innerHTML = keys.map(k => {
+          const b = marks[k];
+          const label = esc(b.label || '');
+          const chat = esc((b.chat || '').replace(/^.*\/c\//, '').slice(0, 8));
+          return '<div class="bm" data-k="' + esc(k) + '">' +
+            '<span class="t" title="' + label + '">' + label + '</span>' +
+            '<span class="where">' + (b.role === 'user' ? 'you' : 'answer') + ' · ' + chat + '</span>' +
+            '<button type="button" class="jump">Jump</button>' +
+            '<button type="button" class="del" title="Remove bookmark">✕</button></div>';
+        }).join('');
+      });
+    } catch (_) {}
+  }
+
+  bmList.addEventListener('click', async e => {
+    const row = e.target.closest('.bm');
+    if (!row) return;
+    const key = row.dataset.k;
+    if (e.target.closest('.jump')) {
+      try {
+        const tabs = await chrome.tabs.query({ active: true, currentWindow: true, url: 'https://indus.sarvam.ai/*' });
+        if (tabs.length) await chrome.tabs.sendMessage(tabs[0].id, { type: 'SVE_JUMP_BOOKMARK', key });
+      } catch (_) {}
+    } else if (e.target.closest('.del')) {
+      try {
+        const value = await new Promise(res => chrome.storage.sync.get(BOOKMARK_KEY, res));
+        const marks = { ...((value && value[BOOKMARK_KEY]) || {}) };
+        delete marks[key];
+        await new Promise(res => chrome.storage.sync.set({ [BOOKMARK_KEY]: marks }, res));
+        renderBookmarks();
+      } catch (_) {}
+    }
   });
 
   $('open').addEventListener('click', () => {
@@ -234,6 +292,7 @@
       renderThemes();
       renderControls();
       applyPreview();
+      renderBookmarks();
     });
   } catch (_) {
     renderThemes();
@@ -245,6 +304,7 @@
   try {
     chrome.storage.onChanged.addListener((changes, area) => {
       if (area !== 'sync') return;
+      if (changes[BOOKMARK_KEY]) renderBookmarks();
       let touched = false;
       for (const key of Object.keys(changes)) {
         if (!(key in settings)) continue;
