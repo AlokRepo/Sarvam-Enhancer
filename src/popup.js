@@ -2,8 +2,9 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light' };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'menlo', showLineNumbers: false };
   const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
+  const READING_WIDTHS = ['narrow', 'default', 'wide', 'full'];
   const normSnow = v => (v === true ? 'light' : v === false ? 'off' : SNOW_MODES.includes(v) ? v : 'light');
   const seasonal = () => [11, 0, 1].includes(new Date().getMonth());
 
@@ -15,7 +16,11 @@
   const grid = $('themes');
   const size = $('size');
   const sizeOut = $('sizeOut');
+  const readingWidth = $('readingWidth');
+  const widthOut = $('widthOut');
+  const codeFont = $('codeFont');
   const wrap = $('wrap');
+  const lineNumbers = $('lineNumbers');
   const fab = $('fab');
   const snowModes = $('snowModes');
   const themeName = $('themeName');
@@ -74,7 +79,16 @@
   function renderControls() {
     size.value = settings.codeFontSize;
     sizeOut.textContent = settings.codeFontSize + 'px';
+
+    const widthIdx = READING_WIDTHS.indexOf(settings.readingWidth);
+    readingWidth.value = Math.max(0, widthIdx);
+    const widthLabels = ['Narrow (640px)', 'Default (720px)', 'Wide (1200px)', 'Full (100%)'];
+    widthOut.textContent = widthLabels[widthIdx] || widthLabels[1];
+
+    codeFont.value = settings.codeFont || 'menlo';
+
     wrap.checked = !!settings.wrap;
+    lineNumbers.checked = !!settings.showLineNumbers;
     fab.checked = !!settings.showFab;
     const mode = normSnow(settings.snow);
     for (const btn of snowModes.querySelectorAll('button')) {
@@ -102,7 +116,16 @@
   });
   size.addEventListener('change', () => save({ codeFontSize: Number(size.value) }));
 
+  readingWidth.addEventListener('input', () => {
+    const labels = ['Narrow (640px)', 'Default (720px)', 'Wide (1200px)', 'Full (100%)'];
+    widthOut.textContent = labels[readingWidth.value] || labels[1];
+  });
+  readingWidth.addEventListener('change', () => save({ readingWidth: READING_WIDTHS[readingWidth.value] }));
+
+  codeFont.addEventListener('change', () => save({ codeFont: codeFont.value }));
+
   wrap.addEventListener('change', () => save({ wrap: wrap.checked }));
+  lineNumbers.addEventListener('change', () => save({ showLineNumbers: lineNumbers.checked }));
   fab.addEventListener('change', () => save({ showFab: fab.checked }));
   snowModes.addEventListener('click', e => {
     const btn = e.target.closest('button[data-snow]');
@@ -114,6 +137,82 @@
 
   $('open').addEventListener('click', () => {
     try { chrome.tabs.create({ url: 'https://indus.sarvam.ai/indus' }); } catch (_) {}
+  });
+
+  $('exportChat').addEventListener('click', async () => {
+    const btn = $('exportChat');
+    btn.disabled = true;
+    btn.textContent = 'Exporting…';
+    try {
+      const tabs = await chrome.tabs.query({ active: true, currentWindow: true, url: 'https://indus.sarvam.ai/*' });
+      if (!tabs.length) throw new Error('No Indus tab found');
+      const response = await chrome.tabs.sendMessage(tabs[0].id, { type: 'SVE_EXPORT_CHAT' });
+      if (response?.markdown) {
+        await navigator.clipboard.writeText(response.markdown);
+        const blob = new Blob([response.markdown], { type: 'text/markdown' });
+        const url = URL.createObjectURL(blob);
+        const a = document.createElement('a');
+        a.href = url;
+        a.download = `indus-chat-${Date.now()}.md`;
+        document.body.appendChild(a);
+        a.click();
+        a.remove();
+        URL.revokeObjectURL(url);
+        btn.textContent = 'Copied!';
+      } else {
+        throw new Error(response?.error || 'No conversation found');
+      }
+    } catch (e) {
+      btn.textContent = 'Failed';
+      console.error('Export failed:', e);
+    }
+    setTimeout(() => { btn.disabled = false; btn.textContent = 'Export chat ↓'; }, 2000);
+  });
+
+  $('exportSettings').addEventListener('click', () => {
+    const data = JSON.stringify(settings, null, 2);
+    const blob = new Blob([data], { type: 'application/json' });
+    const url = URL.createObjectURL(blob);
+    const a = document.createElement('a');
+    a.href = url;
+    a.download = `sve-settings-${Date.now()}.json`;
+    document.body.appendChild(a);
+    a.click();
+    a.remove();
+    URL.revokeObjectURL(url);
+    const btn = $('exportSettings');
+    btn.textContent = 'Exported!';
+    setTimeout(() => { btn.textContent = 'Export settings ↓'; }, 1500);
+  });
+
+  $('importSettings').addEventListener('change', e => {
+    const file = e.target.files[0];
+    if (!file) return;
+    const reader = new FileReader();
+    reader.onload = () => {
+      try {
+        const imported = JSON.parse(reader.result);
+        // Only allow known settings keys
+        const allowedKeys = Object.keys(DEFAULTS);
+        const filtered = {};
+        for (const k of allowedKeys) {
+          if (k in imported) filtered[k] = imported[k];
+        }
+        save(filtered);
+        settings = { ...settings, ...filtered };
+        settings.snow = normSnow(settings.snow);
+        renderThemes();
+        renderControls();
+        applyPreview();
+        const label = $('importSettings');
+        label.textContent = 'Imported!';
+        setTimeout(() => { label.textContent = 'Import settings ↑'; }, 1500);
+      } catch (err) {
+        alert('Invalid settings file: ' + err.message);
+      }
+      e.target.value = '';
+    };
+    reader.readAsText(file);
   });
 
   try {

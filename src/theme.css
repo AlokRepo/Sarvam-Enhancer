@@ -87,6 +87,40 @@ html[data-sve-theme] pre span[style*="--sdm-c: #f6f8fa" i] {
 html[data-sve-theme] [data-streamdown="code-block-body"] pre {
   font-size: var(--sve-code-size, 13px) !important;
   line-height: 1.6 !important;
+  font-family: var(--sve-code-font, Menlo, Monaco, Consolas, "Liberation Mono", monospace) !important;
+}
+
+/* reading width — applies to the markdown container that wraps responses */
+html[data-sve-theme] .sarvam-markdown,
+html[data-sve-theme] .sarvam-markdown--response {
+  max-width: var(--sve-reading-width, 720px) !important;
+}
+
+/* line numbers — CSS counters on sve-line divs */
+html[data-sve-theme] [data-streamdown="code-block-body"] pre[data-sve-lines="1"] {
+  counter-reset: sve-line;
+}
+html[data-sve-theme] [data-streamdown="code-block-body"] pre[data-sve-lines="1"] .sve-line {
+  counter-increment: sve-line;
+  display: block;
+  min-height: 1.6em;
+}
+html[data-sve-theme] [data-streamdown="code-block-body"] pre[data-sve-lines="1"] .sve-line::before {
+  content: counter(sve-line);
+  display: inline-block;
+  width: 2.5em;
+  text-align: right;
+  padding-right: 0.8em;
+  margin-right: 0.8em;
+  border-right: 1px solid var(--sve-border);
+  color: var(--sve-tok-com);
+  user-select: none;
+  font-variant-numeric: tabular-nums;
+  flex-shrink: 0;
+}
+html[data-sve-theme] [data-streamdown="code-block-body"] pre[data-sve-lines="1"] code {
+  display: flex;
+  flex-direction: column;
 }
 
 html[data-sve-wrap="1"] [data-streamdown="code-block-body"] {

@@ -31,9 +31,31 @@
     </div>
     <input id="size" type="range" min="11" max="18" step="1" value="13">
 
+    <div class="row">
+      <label for="readingWidth">Reading width</label>
+      <output id="widthOut" class="muted">Default</output>
+    </div>
+    <input id="readingWidth" type="range" min="0" max="3" step="1" value="1" aria-label="Reading width: narrow, default, wide, full">
+
+    <div class="row">
+      <label for="codeFont">Code font</label>
+      <select id="codeFont" aria-label="Code font family">
+        <option value="menlo">Menlo</option>
+        <option value="monaco">Monaco</option>
+        <option value="consolas">Consolas</option>
+        <option value="sarvam-indic">Sarvam Indic</option>
+      </select>
+    </div>
+
     <label class="toggle">
       <span>Soft-wrap long lines</span>
       <input id="wrap" type="checkbox">
+      <i class="track" aria-hidden="true"></i>
+    </label>
+
+    <label class="toggle">
+      <span>Show line numbers</span>
+      <input id="lineNumbers" type="checkbox">
       <i class="track" aria-hidden="true"></i>
     </label>
 
@@ -58,6 +80,11 @@
   </section>
 
   <footer>
+    <div class="footer-actions">
+      <button id="exportChat" type="button" class="ghost" title="Export conversation as Markdown">Export chat ↓</button>
+      <button id="exportSettings" type="button" class="ghost" title="Export settings as JSON">Export settings ↓</button>
+      <label class="ghost" title="Import settings from JSON"><input id="importSettings" type="file" accept=".json" hidden>Import settings ↑</label>
+    </div>
     <p class="hint">Applies instantly to open Indus tabs.<br><kbd>Alt</kbd>+<kbd>Shift</kbd>+<kbd>D</kbd> toggles light / dark.</p>
   </footer>
 

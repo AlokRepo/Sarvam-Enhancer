@@ -10,7 +10,10 @@
     codeFontSize: 13,
     wrap: false,
     showFab: true,
-    snow: 'light'
+    snow: 'light',
+    readingWidth: 'default',
+    codeFont: 'menlo',
+    showLineNumbers: false
   };
 
   /* Snow is a four-way setting, not a checkbox: Off / Frost only / Light /
@@ -56,7 +59,10 @@
         codeFontSize: settings.codeFontSize,
         wrap: settings.wrap,
         showFab: settings.showFab,
-        snow: normSnow(settings.snow)
+        snow: normSnow(settings.snow),
+        readingWidth: settings.readingWidth,
+        codeFont: settings.codeFont,
+        showLineNumbers: settings.showLineNumbers
       }));
     } catch (_) {}
   }
@@ -118,6 +124,24 @@
     const size = Math.min(18, Math.max(11, Number(settings.codeFontSize) || 13));
     root.style.setProperty('--sve-code-size', size + 'px');
     root.dataset.sveWrap = settings.wrap ? '1' : '0';
+
+    /* reading width — applies to the markdown container */
+    const widthMap = {
+      narrow: '640px',
+      default: '720px',
+      wide: '1200px',
+      full: '100%'
+    };
+    root.style.setProperty('--sve-reading-width', widthMap[settings.readingWidth] || widthMap.default);
+
+    /* code font family */
+    const fontMap = {
+      menlo: 'Menlo, Monaco, Consolas, "Liberation Mono", monospace',
+      monaco: 'Monaco, Menlo, Consolas, "Liberation Mono", monospace',
+      consolas: 'Consolas, Menlo, Monaco, "Liberation Mono", monospace',
+      'sarvam-indic': '"Sarvam Indic", Menlo, Monaco, Consolas, monospace'
+    };
+    root.style.setProperty('--sve-code-font', fontMap[settings.codeFont] || fontMap.menlo);
   }
 
   function applyAll() {
@@ -125,8 +149,88 @@
     applyComfort();
     ensureFab();
     ensureSnow();
+    if (settings.showLineNumbers) {
+      applyLineNumbers();
+    } else {
+      removeLineNumbers();
+    }
     if (panelOpen && refreshPanel) refreshPanel();
     scheduleCodeScan();
+  }
+
+  /* line numbers — wrap each line in a div while preserving Shiki spans */
+  function applyLineNumbers() {
+    if (!settings.showLineNumbers) return;
+    document.querySelectorAll('[data-streamdown="code-block-body"] pre').forEach(pre => {
+      if (pre.dataset.sveLines === '1') return; // already processed
+      const code = pre.querySelector('code');
+      if (!code) return;
+
+      // Deep clone to preserve original for potential removal
+      const originalCode = code.cloneNode(true);
+      pre.dataset.sveOriginalCode = originalCode.innerHTML;
+
+      // Walk the code element's child nodes and group by line
+      const nodes = [...code.childNodes];
+      const lines = [];
+      let currentLine = document.createElement('div');
+      currentLine.className = 'sve-line';
+      let lineNum = 1;
+      currentLine.dataset.line = lineNum;
+
+      function flushLine() {
+        if (currentLine.childNodes.length > 0) {
+          lines.push(currentLine);
+          lineNum++;
+          currentLine = document.createElement('div');
+          currentLine.className = 'sve-line';
+          currentLine.dataset.line = lineNum;
+        }
+      }
+
+      nodes.forEach(node => {
+        if (node.nodeType === Node.TEXT_NODE) {
+          const parts = node.textContent.split('\n');
+          parts.forEach((part, i) => {
+            if (part.length > 0) {
+              currentLine.appendChild(document.createTextNode(part));
+            }
+            if (i < parts.length - 1) {
+              flushLine();
+            }
+          });
+        } else if (node.nodeType === Node.ELEMENT_NODE) {
+          // Move the span (Shiki token) to current line
+          currentLine.appendChild(node);
+          // Check if this span contains newlines
+          if (node.textContent.includes('\n')) {
+            flushLine();
+          }
+        }
+      });
+      flushLine();
+
+      if (lines.length > 0) {
+        code.innerHTML = '';
+        lines.forEach(lineDiv => code.appendChild(lineDiv));
+        pre.dataset.sveLines = '1';
+      }
+    });
+  }
+
+  /* remove line numbers when disabled — restore original Shiki spans */
+  function removeLineNumbers() {
+    document.querySelectorAll('[data-streamdown="code-block-body"] pre').forEach(pre => {
+      if (pre.dataset.sveLines !== '1') return;
+      const code = pre.querySelector('code');
+      if (!code) return;
+      const original = pre.dataset.sveOriginalCode;
+      if (original) {
+        code.innerHTML = original;
+      }
+      delete pre.dataset.sveLines;
+      delete pre.dataset.sveOriginalCode;
+    });
   }
 
   /* ---------------- contrast fallback for unknown token colours ---------------- */
@@ -399,6 +503,53 @@
     }
   }
 
+  /* export conversation as Markdown */
+  function exportChatToMarkdown() {
+    const userMessages = document.querySelectorAll('.sarvam-markdown--user');
+    const responseMessages = document.querySelectorAll('.sarvam-markdown--response');
+    if (userMessages.length === 0 && responseMessages.length === 0) {
+      throw new Error('No conversation found on this page');
+    }
+
+    const parts = [];
+    const allMessages = [...document.querySelectorAll('.sarvam-markdown--user, .sarvam-markdown--response')];
+
+    allMessages.forEach(md => {
+      const isUser = md.classList.contains('sarvam-markdown--user');
+      const role = isUser ? 'User' : 'Assistant';
+      parts.push(`**${role}**\n`);
+
+      // Clone to avoid modifying the live DOM
+      const clone = md.cloneNode(true);
+
+      // Remove timestamp and disclaimer elements if present
+      clone.querySelectorAll('.ts, .disc, [data-streamdown="code-block-header"]').forEach(el => el.remove());
+
+      // Process code blocks
+      clone.querySelectorAll('[data-streamdown="code-block"]').forEach(block => {
+        const pre = block.querySelector('pre');
+        const lang = pre?.className.match(/language-(\w+)/)?.[1] || '';
+        const codeText = pre?.textContent || '';
+        const fence = '```' + lang;
+        const replacement = document.createTextNode('\n' + fence + '\n' + codeText.trimEnd() + '\n```\n');
+        block.parentNode.replaceChild(replacement, block);
+      });
+
+      // Process inline code
+      clone.querySelectorAll(':not(pre) > code').forEach(code => {
+        const text = document.createTextNode('`' + code.textContent + '`');
+        code.parentNode.replaceChild(text, code);
+      });
+
+      // Get text content, preserving line breaks
+      let text = clone.textContent || '';
+      text = text.replace(/\n{3,}/g, '\n\n').trim();
+      if (text) parts.push(text + '\n');
+    });
+
+    return parts.join('\n---\n\n');
+  }
+
   async function init() {
     /* Apply the cached choice synchronously so the first paint is already
      * themed, then reconcile with chrome.storage (the source of truth). */
@@ -436,6 +587,19 @@
 
     /* code blocks stream in; rescan when the DOM changes */
     new MutationObserver(() => scheduleCodeScan()).observe(root, { childList: true, subtree: true });
+
+    /* handle export chat message from popup */
+    chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {
+      if (msg?.type === 'SVE_EXPORT_CHAT') {
+        try {
+          const markdown = exportChatToMarkdown();
+          sendResponse({ markdown });
+        } catch (e) {
+          sendResponse({ error: String(e) });
+        }
+        return true; // async response
+      }
+    });
 
     window.addEventListener('DOMContentLoaded', () => { ensureFab(); ensureSnow(); syncFabIcon(); });
     ensureSnow();
