@@ -34,14 +34,29 @@
   .sarvam-markdown { font-family: var(--tatva-family-matter); font-size: 16px; line-height: 1.5rem; }
   .sarvam-markdown p { font-family: var(--tatva-family-matter); font-size: 16px; line-height: 1.5rem; }
   .sarvam-markdown [data-streamdown="inline-code"] { font-family: var(--tatva-family-mono); font-size: .875rem; }
+
+  /* --- the app's own text scale --------------------------------------------
+     The UI type is not rem-based: every size is `calc(var(--tatva-font-size-base)
+     + Npx)`, so a root font-size does nothing and the sidebar, its labels and
+     badges keep their size no matter what the reader picks. The dominant body
+     class carries a +3px offset. Measured on the live app:
+       body-md 15, body-sm 14, body-xs 12, label-md 15, heading-xs 16 */
+  .text-tatva-body-md { font-size: calc(var(--tatva-font-size-base) + 3px); }
+  .text-tatva-body-sm { font-size: calc(var(--tatva-font-size-base) + 2px); }
+  .text-tatva-body-xs { font-size: var(--tatva-font-size-base); }
+  .text-tatva-label-md { font-size: calc(var(--tatva-font-size-base) + 3px); }
+  .text-tatva-heading-xs { font-size: calc(var(--tatva-font-size-base) + 4px); }
+  .text-tatva-heading-md { font-size: calc(var(--tatva-font-size-base) + 8px); }
   /* -------------------------------------------------------------------------- */
   .shell { display: flex; min-height: 100vh; }
   aside { width: 190px; padding: 16px; background: rgb(var(--tatva-background-primary));
           border-right: 1px solid rgb(var(--tatva-border-primary)); }
   aside b { display: block; margin-bottom: 12px; }
   main { flex: 1; padding: 24px; }
-  .ts { color: rgb(var(--tatva-content-tertiary)); font-size: 11px; }
-  .disc { color: rgb(var(--tatva-content-quaternary)); font-size: 11px; margin-top: 4px; }
+  .ts { color: rgb(var(--tatva-content-tertiary)); }
+  .disc { color: rgb(var(--tatva-content-quaternary)); margin-top: 4px; }
+  /* the composer is a ProseMirror editor, which pins its own font-size */
+  .tiptap.ProseMirror { font-size: 16px; }
   .composer { margin-top: 22px; padding: 10px 12px; border-radius: 10px;
               background: rgb(var(--tatva-background-primary));
               border: 1px solid rgb(var(--tatva-border-primary)); color: rgb(var(--tatva-content-secondary)); }
@@ -60,12 +75,21 @@
 </head>
 <body>
 <div class="shell">
-  <aside><b>Cowork</b>New chat<br>Connectors<br>Skills<br>Agents<br>Knowledge base</aside>
+  <!-- sidebar: every label runs off the app's text scale, not rem -->
+  <aside>
+    <b>Cowork</b>
+    <button type="button"><p class="text-tatva-body-md">New chat</p></button>
+    <button type="button"><p class="text-tatva-body-md">Connectors</p></button>
+    <button type="button"><p class="text-tatva-body-md">Skills</p></button>
+    <div class="ts"><span class="text-tatva-heading-xs">Prime Number Function</span></div>
+    <div class="disc"><span class="text-tatva-label-md">Activity</span></div>
+  </aside>
   <main>
     <!-- the composer has its own 720px column, exactly as in the app -->
     <div class="mx-auto flex w-full max-w-[720px] flex-col gap-tatva-6">
       <div class="indus-composer w-full">
-        <div class="composer">Ask anything...</div>
+        <!-- a ProseMirror editor with a px font-size of its own -->
+        <div class="composer tiptap ProseMirror">Ask anything...</div>
       </div>
     </div>
 
@@ -102,7 +126,7 @@
           </div>
         </div>
         <div class="ts">21:13</div>
-        <div class="disc">AI can make mistakes. Please double-check responses.</div>
+        <div class="disc text-tatva-body-xs">AI can make mistakes. Please double-check responses.</div>
       </div>
     </div>
   </main>

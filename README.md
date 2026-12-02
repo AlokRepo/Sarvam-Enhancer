@@ -37,6 +37,10 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
   blocks, inline code chips, the composer and the Token Factory playground.
 - **Text font** — the same reach for prose: chat answers, headings, the sidebar, buttons and the
   composer all follow it.
+- **Text size** — applies to the whole app, not only the answers: prose, paragraphs, the
+  sidebar and its labels, disclaimers, chat titles, the inline code chips, the code-block
+  headers and the composer. The app's UI type runs on its own scale
+  (`calc(--tatva-font-size-base + Npx)`), so the setting drives that scale too.
 - **Line numbers** — one number per visible line, on Indus' own line elements, so the numbering
   matches the code exactly. New code blocks get numbered as they arrive.
 - **Conversation export** — one-click Markdown export (copies to clipboard + downloads `.md`).
@@ -140,6 +144,14 @@ components.
 is why one font choice reaches every surface. A rule aimed only at `pre` does not: the `code`
 element inside it carries its own `font-family` declaration and never inherits, so the block
 reported the chosen font while the text stayed on the app's.
+
+**Sizes, one mechanism further.** Indus sets its UI type on a scale of its own —
+`.text-tatva-body-md { font-size: calc(var(--tatva-font-size-base) + 3px) }` — and the
+sidebar, its labels, badges and headings all read it. Those are pixel calcs, not rem, so a
+root font-size does nothing to them. The extension drives that scale from the text size,
+and the root font-size carries the rem-based surfaces (the inline code chip, the code-block
+header) with it. Measured on the live app: the sidebar keeps its width, the chat column keeps
+its width, and nothing overflows at any size in the range.
 
 **Shiki remapping.** Six code colours per theme are mapped onto the known GitHub-Light
 palette by overriding `--sdm-c` / `--shiki-dark` on inline-style-matched spans. A custom

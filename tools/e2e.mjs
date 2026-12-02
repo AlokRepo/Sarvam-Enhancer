@@ -405,6 +405,7 @@ try {
         const c = (d.className || '').toString();
         return c.indexOf('max-w-[720px]') !== -1 && !!d.querySelector('.indus-composer');
       });
+      const byCls = c => { const e = document.querySelector('.' + c); return e ? getComputedStyle(e).fontSize : null; };
       const ff = el => el ? getComputedStyle(el).fontFamily : null;
       return {
         preFont: ff(pre),
@@ -417,7 +418,17 @@ try {
         columnMax: column ? getComputedStyle(column).maxWidth : null,
         columnWidth: column ? Math.round(column.getBoundingClientRect().width) : null,
         composerMax: composerColumn ? getComputedStyle(composerColumn).maxWidth : null,
-        bodyFont: getComputedStyle(document.body).fontFamily
+        bodyFont: getComputedStyle(document.body).fontFamily,
+        /* the app's UI type scale, read through real elements */
+        sidebarText: byCls('text-tatva-body-md'),
+        sidebarLabel: byCls('text-tatva-label-md'),
+        disclaimer: byCls('text-tatva-body-xs'),
+        chatTitle: byCls('text-tatva-heading-xs'),
+        chipSize: chip ? getComputedStyle(chip).fontSize : null,
+        codeHeaderSize: (() => { const e = document.querySelector('[data-streamdown="code-block-header"]'); return e ? getComputedStyle(e).fontSize : null; })(),
+        composerText: (() => { const e = document.querySelector('.tiptap.ProseMirror'); return e ? getComputedStyle(e).fontSize : null; })(),
+        tatvaBase: getComputedStyle(document.documentElement).getPropertyValue('--tatva-font-size-base').trim(),
+        overflowX: document.documentElement.scrollWidth - document.documentElement.clientWidth
       };
     })())`);
   };
@@ -438,6 +449,18 @@ try {
   const big = await typeState();
   expect('text size reaches the prose', big?.proseSize === '20px', big?.proseSize);
   expect('text size reaches the paragraphs', big?.paraSize === '20px', big?.paraSize);
+  /* the app's UI type is calc(--tatva-font-size-base + Npx), not rem, so a
+   * root font-size alone leaves the sidebar, its labels and the disclaimer
+   * where they were. The dominant body class carries +3px. */
+  expect('text size reaches the sidebar text', big?.sidebarText === '20px', big?.sidebarText);
+  expect('text size reaches the sidebar labels', big?.sidebarLabel === '20px', big?.sidebarLabel);
+  expect('text size scales the smallest text class in step', big?.disclaimer === '17px', big?.disclaimer);
+  expect('text size reaches the chat titles', big?.chatTitle === '21px', big?.chatTitle);
+  expect('text size reaches the inline code chip', big?.chipSize === '17.5px', big?.chipSize);
+  expect('text size reaches the code block header', big?.codeHeaderSize === '17.5px', big?.codeHeaderSize);
+  expect('text size reaches the composer editor', big?.composerText === '20px', big?.composerText);
+  expect('text size keeps the app scale in step', big?.tatvaBase === 'calc(20px - 3px)', big?.tatvaBase);
+  expect('text size does not break the layout', big?.overflowX === 0, big?.overflowX);
 
   await setRange('readingWidth', '2');
   const wide = await typeState();

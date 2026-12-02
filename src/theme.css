@@ -95,6 +95,33 @@ html[data-sve-theme] pre span[style*="--sdm-c: #f6f8fa" i] {
 html[data-sve-theme] {
   --tatva-family-mono: var(--sve-code-font, "Matter Mono", "Sarvam Indic", ui-monospace, monospace) !important;
   --tatva-family-matter: var(--sve-text-font, "Matter", "Sarvam Indic", system-ui, sans-serif) !important;
+  --tatva-font-size-base: calc(var(--sve-text-size, 16px) - 3px) !important;
+  font-size: var(--sve-text-size, 16px);
+}
+
+/* ---------- text size, across the whole app ---------- */
+
+/* Indus runs its UI type off a scale of its own:
+ *   .text-tatva-body-md { font-size: calc(var(--tatva-font-size-base) + 3px) }
+ * and the sidebar, its labels, badges and headings all read it. The +3px
+ * offset sits on the dominant body class, so the chosen size minus three
+ * lands that text exactly on the setting. The root font size carries the
+ * rem-based surfaces with it — the inline code chip is .875rem, and the code
+ * block header likewise. Measured on the live app: the sidebar keeps its
+ * width, the chat column keeps its width, and there is no horizontal
+ * overflow at any size in the range. */
+html[data-sve-theme] [data-streamdown="code-block-header"],
+html[data-sve-theme] [data-streamdown="inline-code"] {
+  font-size: calc(var(--sve-text-size, 16px) * 0.875);
+}
+
+/* the composer is a ProseMirror editor with a px font-size of its own, so it
+ * follows neither the base variable nor the root size */
+html[data-sve-theme] .indus-composer .tiptap,
+html[data-sve-theme] .indus-composer .ProseMirror,
+html[data-sve-theme] .tiptap.ProseMirror {
+  font-size: var(--sve-text-size, 16px) !important;
+  line-height: 1.5;
 }
 
 html[data-sve-theme] [data-streamdown="code-block-body"] pre {

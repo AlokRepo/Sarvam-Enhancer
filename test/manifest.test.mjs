@@ -106,6 +106,14 @@ check('the code element inherits the chosen code font',
   /pre code[^{]*\{[^}]*font-family:\s*inherit/.test(themeCss));
 check('prose size is driven by a custom property',
   /--sve-text-size/.test(themeCss));
+/* the app's UI type is calc(--tatva-font-size-base + Npx), not rem, so the
+ * size has to reach that scale as well as the prose */
+check('the app UI text scale is overridden',
+  /--tatva-font-size-base:\s*calc\(var\(--sve-text-size/.test(themeCss));
+check('the root font size follows the text size',
+  /font-size:\s*var\(--sve-text-size/.test(themeCss));
+check('the composer editor gets the text size',
+  /tiptap[\s\S]{0,80}font-size:\s*var\(--sve-text-size/.test(themeCss));
 check('reading width overrides the 720px chat column',
   /max-w-\\\[720px\\\]/.test(themeCss));
 
