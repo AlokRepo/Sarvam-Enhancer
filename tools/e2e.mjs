@@ -593,7 +593,7 @@ try {
     nav.dash && parseFloat(nav.dash.w) >= 8 && parseFloat(nav.dash.h) <= 3
       && parseFloat(nav.dash.w) > parseFloat(nav.dash.h) * 3,
     nav.dash);
-  expect('each dash keeps a 24px target and names its prompt',
+  expect('each dash keeps a 24px+ target and names its prompt',
     nav.markBox && nav.markBox.w >= 24 && nav.markBox.h >= 24
       && /^Prompt 1 of 4: /.test(nav.labels[0] || ''),
     { box: nav.markBox, label: nav.labels[0] });
@@ -763,6 +763,52 @@ try {
   await popupEval(`(() => { const t = document.querySelector('#showRail'); if (!t) return 'missing'; t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
   const railOn = await navState();
   expect('the rail comes back when switched on', railOn.rail && railOn.marks === 4, railOn.marks);
+
+  /* A long thread must compress the stack to fit the viewport. The old rail
+   * scrolled its hidden strip, so dashes above and below the visible band
+   * vanished until the reader found a way to slide it. */
+  const cloned = await evalJson(ws, `JSON.stringify((() => {
+    const col = document.querySelector('.chat-scrollbar-overlay > div');
+    const user = col && col.querySelector('[data-indus-user-anchor]');
+    const answer = col && col.querySelector('[data-turn-block]');
+    if (!col || !user || !answer) return { error: 'missing turns' };
+    for (let i = 0; i < 20; i++) {
+      col.appendChild(user.cloneNode(true));
+      col.appendChild(answer.cloneNode(true));
+    }
+    return { prompts: col.querySelectorAll('[data-indus-user-anchor]').length };
+  })())`);
+  expect('the long-thread fixture grew to 24 prompts', cloned && cloned.prompts === 24, cloned);
+
+  let longFit = null;
+  for (let n = 0; n < 20; n++) {
+    await sleep(300);
+    longFit = await evalJson(ws, `JSON.stringify((() => {
+      const host = document.getElementById('sve-rail-host');
+      const strip = host && host.shadowRoot ? host.shadowRoot.querySelector('.strip') : null;
+      if (!strip) return null;
+      const marks = [...strip.querySelectorAll('.mark')];
+      if (marks.length !== 24) return { marks: marks.length };
+      const rects = marks.map(m => m.getBoundingClientRect());
+      const gaps = rects.slice(1).map((r, i) => +(r.top - rects[i].top).toFixed(2));
+      return {
+        marks: marks.length,
+        stripH: Math.round(strip.getBoundingClientRect().height),
+        scrolls: strip.scrollHeight > strip.clientHeight + 1,
+        top: Math.round(rects[0].top),
+        bottom: Math.round(rects[rects.length - 1].bottom),
+        viewport: window.innerHeight,
+        distinctGaps: [...new Set(gaps)].length,
+        step: gaps[0]
+      };
+    })())`);
+    if (longFit && longFit.marks === 24) break;
+  }
+  expect('a long thread fits every dash on screen without scrolling',
+    longFit && longFit.marks === 24 && !longFit.scrolls
+      && longFit.top >= 0 && longFit.bottom <= longFit.viewport
+      && longFit.distinctGaps <= 2,
+    longFit);
 
   /* an empty chat mounts nothing */
   await rpc(ws, 'Page.navigate', { url: ORIGIN + '/empty.html' });

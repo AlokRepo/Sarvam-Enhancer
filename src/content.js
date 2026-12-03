@@ -642,17 +642,15 @@
     }
     .strip {
       display: flex; flex-direction: column; align-items: center; justify-content: safe center;
-      gap: 8px; width: 24px; max-height: min(55vh, 480px);
-      overflow-y: auto; scrollbar-width: none;
+      width: 24px;
     }
-    .strip::-webkit-scrollbar { display: none; }
     .mark {
       flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
       display: flex; align-items: center; justify-content: center;
       background: transparent; cursor: pointer;
     }
     .mark::before {
-      content: ""; display: block; width: 10px; height: 2px; border-radius: 1px;
+      content: ""; display: block; width: 10px; height: var(--dash-h, 2px); border-radius: 1px;
       background: var(--sve-muted, #888); opacity: .7;
       transition: width .12s ease, height .12s ease, background-color .12s ease, opacity .12s ease;
     }
@@ -729,15 +727,27 @@
     if (!strip) return;
     if (!railTurns.length) { removeRail(); return; }
 
+    /* Fit every dash inside the viewport instead of letting the stack grow
+     * past the edges and scroll: step is the centre-to-centre distance, so
+     * the stack is always avail tall at most. Clear of the app header at the
+     * top and the theme FAB plus the outline button at the bottom. Below a
+     * 4px step the dash thins to 1px so neighbours stay visually separate. */
+    const avail = Math.max(120, window.innerHeight - 340);
+    const step = Math.max(0.5, Math.min(32, avail / railTurns.length));
+    const dashH = step < 4 ? '1px' : '2px';
+    strip.style.height = (step * railTurns.length).toFixed(2) + 'px';
+
     strip.innerHTML = railTurns.map((t, i) => {
       const label = turnLabel(t.el);
       return '<button type="button" class="mark" data-i="' + i + '" ' +
+        'style="height:' + step.toFixed(2) + 'px" ' +
         'title="' + escapeHtml(label) + '" ' +
         'aria-label="Prompt ' + (i + 1) + ' of ' + railTurns.length + ': ' + escapeHtml(label) + '" ' +
         'aria-current="' + (i === currentRailIndex() ? 'true' : 'false') + '" ' +
         'aria-pressed="' + (bookmarks[t.id] ? 'true' : 'false') + '"></button>';
     }).join('');
 
+    strip.style.setProperty('--dash-h', dashH);
     updateCurrentMark();
   }
 
@@ -930,6 +940,9 @@
       updateCurrentMark();
     }, 80);
   }, { capture: true, passive: true });
+
+  /* the stack is sized from the viewport, so a resize has to re-fit it */
+  window.addEventListener('resize', () => scheduleNav(), { passive: true });
 
   /* j/k between prompts, gg/G to the first and last — never while the reader
    * is typing. The rail is prompt-only, so stepping answers would move the
