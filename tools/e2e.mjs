@@ -549,12 +549,29 @@ try {
       const outline = document.getElementById('sve-outline-host');
       const scroller = document.querySelector('.chat-scrollbar-overlay');
       const turns = [...document.querySelectorAll('[data-indus-user-anchor], [data-turn-block]')];
-      const dots = rail && rail.shadowRoot ? [...rail.shadowRoot.querySelectorAll('.dot')] : [];
+      const userTurns = [...document.querySelectorAll('[data-indus-user-anchor]')];
+      const marks = rail && rail.shadowRoot ? [...rail.shadowRoot.querySelectorAll('.mark')] : [];
+      const firstMark = marks[0] || null;
+      const dash = firstMark ? getComputedStyle(firstMark, '::before') : null;
       return {
         rail: !!rail,
-        dots: dots.length,
-        current: dots.findIndex(d => d.getAttribute('aria-current') === 'true'),
+        marks: marks.length,
+        current: marks.findIndex(d => d.getAttribute('aria-current') === 'true'),
         starred: document.querySelectorAll('.sve-starred').length,
+        userTurns: userTurns.length,
+        answerTurns: document.querySelectorAll('[data-turn-block]').length,
+        userTops: userTurns.map(t => Math.round(t.getBoundingClientRect().top)),
+        markTops: marks.map(m => Math.round(m.getBoundingClientRect().top)),
+        markGaps: marks.slice(1).map((m, i) => Math.round(m.getBoundingClientRect().top - marks[i].getBoundingClientRect().top)),
+        centerOffset: marks.length ? Math.round(
+          (marks[0].getBoundingClientRect().top + marks[marks.length - 1].getBoundingClientRect().bottom) / 2 - window.innerHeight / 2
+        ) : null,
+        markBox: firstMark ? {
+          w: Math.round(firstMark.getBoundingClientRect().width),
+          h: Math.round(firstMark.getBoundingClientRect().height)
+        } : null,
+        dash: dash ? { w: dash.width, h: dash.height, radius: dash.borderRadius } : null,
+        labels: marks.map(m => m.getAttribute('aria-label') || ''),
         outline: !!outline,
         outlineOpen: !!outline && getComputedStyle(outline).display !== 'none',
         outlineRows: outline && outline.shadowRoot ? outline.shadowRoot.querySelectorAll('.row').length : 0,
@@ -569,18 +586,33 @@ try {
   };
 
   const nav = await navState();
-  expect('message rail mounts with one dot per turn', nav.rail && nav.dots === 8, nav.dots);
+  expect('message rail mounts one dash per prompt, none for answers',
+    nav.rail && nav.marks === 4 && nav.userTurns === 4 && nav.answerTurns === 4,
+    { marks: nav.marks, user: nav.userTurns, answers: nav.answerTurns });
+  expect('the rail marks are dashes, not circles',
+    nav.dash && parseFloat(nav.dash.w) >= 8 && parseFloat(nav.dash.h) <= 3
+      && parseFloat(nav.dash.w) > parseFloat(nav.dash.h) * 3,
+    nav.dash);
+  expect('each dash keeps a 24px target and names its prompt',
+    nav.markBox && nav.markBox.w >= 24 && nav.markBox.h >= 24
+      && /^Prompt 1 of 4: /.test(nav.labels[0] || ''),
+    { box: nav.markBox, label: nav.labels[0] });
+  expect('rail labels exclude the app timestamp',
+    nav.labels.length === 4 && !nav.labels.some(l => /\d{1,2}[:.]\d{2}/.test(l)),
+    nav.labels[0]);
+  expect('the dashes are evenly spaced', nav.markGaps.length === 3 && new Set(nav.markGaps).size === 1, nav.markGaps);
+  expect('the dash stack is centred in the viewport', Math.abs(nav.centerOffset) <= 20, nav.centerOffset);
 
-  const dotPoint = async i => evalJson(ws, `JSON.stringify((() => {
+  const markPoint = async i => evalJson(ws, `JSON.stringify((() => {
     const rail = document.getElementById('sve-rail-host');
-    const dot = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.dot')[${i}] : null;
-    if (!dot) return null;
-    const r = dot.getBoundingClientRect();
+    const mark = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.mark')[${i}] : null;
+    if (!mark) return null;
+    const r = mark.getBoundingClientRect();
     return { x: Math.round(r.x + r.width / 2), y: Math.round(r.y + r.height / 2) };
   })())`);
 
-  const clickDot = async i => {
-    const p = await dotPoint(i);
+  const clickMark = async i => {
+    const p = await markPoint(i);
     if (!p) return navState();
     await rpc(ws, 'Input.dispatchMouseEvent', { type: 'mousePressed', x: p.x, y: p.y, button: 'left', clickCount: 1 });
     await rpc(ws, 'Input.dispatchMouseEvent', { type: 'mouseReleased', x: p.x, y: p.y, button: 'left', clickCount: 1 });
@@ -594,14 +626,14 @@ try {
    * suite needs the hold to be deterministic. The 520ms timer is polled for
    * rather than assumed: the fixture tab is backgrounded behind the popup
    * tab, and Chrome throttles background timers. */
-  const holdDot = async i => {
+  const holdMark = async i => {
     const before = (await navState()).starred;
     await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
       const rail = document.getElementById('sve-rail-host');
-      const dot = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.dot')[${i}] : null;
-      if (!dot) return 'no-dot';
-      dot.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
-      dot.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
+      const mark = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.mark')[${i}] : null;
+      if (!mark) return 'no-mark';
+      mark.dispatchEvent(new MouseEvent('mousedown', { bubbles: true, cancelable: true }));
+      mark.dispatchEvent(new MouseEvent('pointerdown', { bubbles: true, cancelable: true }));
       return 'held';
     })()`, returnByValue: true });
     let after = before;
@@ -611,20 +643,21 @@ try {
     }
     await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
       const rail = document.getElementById('sve-rail-host');
-      const dot = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.dot')[${i}] : null;
-      if (!dot) return 'no-dot';
-      dot.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
-      dot.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
+      const mark = rail && rail.shadowRoot ? rail.shadowRoot.querySelectorAll('.mark')[${i}] : null;
+      if (!mark) return 'no-mark';
+      mark.dispatchEvent(new MouseEvent('mouseup', { bubbles: true, cancelable: true }));
+      mark.dispatchEvent(new MouseEvent('click', { bubbles: true, cancelable: true }));
       return 'released';
     })()`, returnByValue: true });
     await sleep(400);
     return navState();
   };
 
-  const jumped = await clickDot(3); /* turn 4 — the code-bearing answer */
-  expect('clicking a rail dot scrolls the chat to that turn',
-    jumped.scrollTop > 100 && jumped.topTurn > -30 && jumped.topTurn < 90,
-    { scrollTop: jumped.scrollTop, top: jumped.topTurn });
+  const jumped = await clickMark(3); /* the fourth prompt — the Perso-Arabic turn */
+  expect('clicking a rail dash scrolls the chat to that prompt',
+    jumped.current === 3 && jumped.scrollTop > 100
+      && jumped.userTops[3] > -30 && jumped.userTops[3] < 90,
+    { current: jumped.current, scrollTop: jumped.scrollTop, top: jumped.userTops[3] });
 
   const pressKey = async (key, vk, modifiers = 0, times = 1) => {
     for (let n = 0; n < times; n++) {
@@ -636,19 +669,39 @@ try {
   };
 
   const atTop = await pressKey('g', 71, 0, 2);
-  expect('gg jumps to the first turn', atTop.scrollTop < 20 && atTop.current === 0, { scrollTop: atTop.scrollTop, current: atTop.current });
-  const nextTurn = await pressKey('j', 74);
-  expect('j moves to the next turn', nextTurn.scrollTop > 20 && nextTurn.current === 1, { scrollTop: nextTurn.scrollTop, current: nextTurn.current });
-  const backTurn = await pressKey('k', 75);
-  expect('k moves back to the previous turn', backTurn.scrollTop < 20 && backTurn.current === 0, { scrollTop: backTurn.scrollTop, current: backTurn.current });
-  const atBottom = await pressKey('G', 71);
-  expect('G jumps to the last turn', atBottom.scrollTop >= atBottom.maxScroll - 5, { top: atBottom.scrollTop, max: atBottom.maxScroll });
+  expect('gg jumps to the first prompt', atTop.scrollTop < 20 && atTop.current === 0, { scrollTop: atTop.scrollTop, current: atTop.current });
+  const nextPrompt = await pressKey('j', 74);
+  expect('j moves to the next prompt', nextPrompt.scrollTop > 20 && nextPrompt.current === 1, { scrollTop: nextPrompt.scrollTop, current: nextPrompt.current });
+  const backPrompt = await pressKey('k', 75);
+  expect('k moves back to the previous prompt', backPrompt.scrollTop < 20 && backPrompt.current === 0, { scrollTop: backPrompt.scrollTop, current: backPrompt.current });
+  const atLast = await pressKey('G', 71);
+  expect('G jumps to the last prompt',
+    atLast.current === 3 && atLast.userTops[3] > -30 && atLast.userTops[3] < 90,
+    { current: atLast.current, top: atLast.userTops[3] });
+
+  /* the current dash must also follow a plain scroll, not only a jump. The
+   * fixture tab is backgrounded behind the popup tab by this point, and Chrome
+   * throttles rAF in background tabs, so poll instead of assuming one frame. */
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    const s = document.querySelector('.chat-scrollbar-overlay');
+    s.scrollTop = 0;
+    s.dispatchEvent(new Event('scroll'));
+    return 'ok';
+  })()`, returnByValue: true });
+  let scrolledTop = await navState();
+  for (let n = 0; n < 12 && scrolledTop.current !== 0; n++) {
+    await sleep(250);
+    scrolledTop = await navState();
+  }
+  expect('the current dash follows a manual scroll',
+    scrolledTop.current === 0 && scrolledTop.scrollTop < 20,
+    { current: scrolledTop.current, scrollTop: scrolledTop.scrollTop });
 
   /* the hold is driven with synthetic MouseEvents: a CDP press into a shadow
    * root proved flaky in headless (the press sometimes never arrives), while
-   * the click path is stable — see holdDot below. */
-  const starred = await holdDot(0);
-  expect('holding a rail dot bookmarks the turn', starred.starred === 1, starred.starred);
+   * the click path is stable — see holdMark above. */
+  const starred = await holdMark(0);
+  expect('holding a rail dash bookmarks the prompt', starred.starred === 1, starred.starred);
   expect('the bookmark does not add document overflow', starred.docOverflowX === 0, starred.docOverflowX);
 
   await rpc(ws, 'Page.reload', { ignoreCache: true });
@@ -657,8 +710,8 @@ try {
   const afterReload = await navState();
   expect('the bookmark comes back after a reload', afterReload.starred === 1, afterReload.starred);
 
-  const unstarred = await holdDot(0);
-  expect('holding the dot again removes the bookmark', unstarred.starred === 0, unstarred.starred);
+  const unstarred = await holdMark(0);
+  expect('holding the dash again removes the bookmark', unstarred.starred === 0, unstarred.starred);
 
   /* Alt+Shift+O opens the outline: every prompt, and the headings under it */
   await pressKey('o', 79, 1 | 8);
@@ -709,7 +762,7 @@ try {
 
   await popupEval(`(() => { const t = document.querySelector('#showRail'); if (!t) return 'missing'; t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
   const railOn = await navState();
-  expect('the rail comes back when switched on', railOn.rail && railOn.dots === 8, railOn.dots);
+  expect('the rail comes back when switched on', railOn.rail && railOn.marks === 4, railOn.marks);
 
   /* an empty chat mounts nothing */
   await rpc(ws, 'Page.navigate', { url: ORIGIN + '/empty.html' });

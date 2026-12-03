@@ -43,14 +43,15 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
   (`calc(--tatva-font-size-base + Npx)`), so the setting drives that scale too.
 - **Line numbers** — one number per visible line, on Indus' own line elements, so the numbering
   matches the code exactly. New code blocks get numbered as they arrive.
-- **Message rail** — one dot per turn down the right edge; click to jump to that turn (with a
-  highlight), hover for a preview, and the turn you are reading stays marked. **Hold a dot** to
-  bookmark the turn.
+- **Message rail** — one dash per prompt down the right edge, evenly stacked in the middle of
+  the viewport (answers are not marked); click to jump to that prompt (with a highlight), hover
+  for a preview, and the prompt you are reading stays marked. **Hold a dash** to bookmark the
+  prompt.
 - **Conversation outline** — `Alt`+`Shift`+`O` (or the rail's list button) opens a panel listing
   every prompt with the headings under its answer; click to jump, type to filter. Bookmarks
   from the rail appear here too, and in the popup under **Navigation → Bookmarks** with Jump and
   Remove.
-- **Keyboard** — `j`/`k` move between turns, `gg` jumps to the first, `G` to the last. The keys
+- **Keyboard** — `j`/`k` move between prompts, `gg` jumps to the first, `G` to the last. The keys
   stay out of the way while you type: they only work once you have clicked in the transcript.
 - **Draft auto-save** — whatever you type stays put. Reload the page, close the tab, come back
   tomorrow: the composer is where you left it, per chat. An emptied composer clears its draft,
@@ -202,7 +203,7 @@ its width, and nothing overflows at any size in the range.
 **Finding your place in a long thread.** Indus marks each user turn
 `data-indus-user-anchor` and each answer `[data-turn-block]` — both valueless, so a turn has no
 id to lean on. The extension addresses a turn by its index plus a hash of its text (that is what
-a bookmark stores), lists the turns as a rail of dots, and jumps with `scrollIntoView`, which
+a bookmark stores), lists the prompts as an evenly spaced rail of dashes, and jumps with `scrollIntoView`, which
 moves the container that actually scrolls — the messages live inside `.chat-scrollbar-overlay`,
 the document itself never scrolls. The shortcuts listen on `window` in the capture phase,
 because the app's own shortcut handling runs there and swallows unmodified keys before a
@@ -240,7 +241,7 @@ then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
 | Viewports 480 / 768 / 1100 / 1536px | floating button never covers the send button |
 | Settings page, profile menu, Token Factory modal | themed, worst 6.15:1 |
 | Appearance setting in the app | **none exists** — this extension is the only mechanism |
-| Long-thread navigation on a completed chat | rail dots, `gg` lands the first turn (scrollTop 10, held over 1.1s), hold-to-star writes a bookmark, the popup's Jump lands on it |
+| Long-thread navigation on a completed chat | rail dashes, `gg` lands the first prompt (scrollTop 10, held over 1.1s), hold-to-star writes a bookmark, the popup's Jump lands on it |
 
 The build and tests that back this:
 

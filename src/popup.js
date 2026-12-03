@@ -177,7 +177,7 @@
         const keys = Object.keys(marks).sort((a, b) => (marks[b].createdAt || 0) - (marks[a].createdAt || 0));
         bmCount.textContent = String(keys.length);
         if (!keys.length) {
-          bmList.innerHTML = '<div class="empty">None yet — hold a rail dot in the chat to bookmark a turn.</div>';
+          bmList.innerHTML = '<div class="empty">None yet — hold a rail dash in the chat to bookmark a prompt.</div>';
           return;
         }
         bmList.innerHTML = keys.map(k => {

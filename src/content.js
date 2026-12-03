@@ -513,13 +513,10 @@
   const BOOKMARK_KEY = 'sve:bookmarks';
   let bookmarks = {};
   let railHost = null;
-  let railRenderFn = null;
   let outlineHost = null;
   let outlineOpen = false;
-  let outlineRenderFn = null;
   let turnsCache = [];
-  let scrollEl = null;
-  let navRaf = 0;
+  let railTurns = [];
   let navTimer = 0;
   let pendingG = 0;
 
@@ -534,8 +531,12 @@
     return (h >>> 0).toString(36).padStart(7, '0').slice(0, 7);
   }
 
+  /* The turn element also carries the app's own timestamp and footer, so a
+   * label read from the whole element ends up as "… greeting 21:46". Read the
+   * markdown body only — that is the message the reader recognises. */
   function turnLabel(el) {
-    const t = (el.textContent || '').replace(/\s+/g, ' ').trim();
+    const body = el.querySelector('.sarvam-markdown--user, .sarvam-markdown--response, .sarvam-markdown') || el;
+    const t = (body.textContent || '').replace(/\s+/g, ' ').trim();
     return t.length > 52 ? t.slice(0, 52) + '…' : t;
   }
 
@@ -561,16 +562,6 @@
     }));
   }
 
-  function findScroller(from) {
-    let el = from && from.parentElement;
-    while (el && el !== document.body) {
-      const cs = getComputedStyle(el);
-      if ((cs.overflowY === 'auto' || cs.overflowY === 'scroll') && el.scrollHeight > el.clientHeight + 8) return el;
-      el = el.parentElement;
-    }
-    return null;
-  }
-
   function jumpToEl(el) {
     if (!el) return;
     el.scrollIntoView({ behavior: 'auto', block: 'start' });
@@ -578,16 +569,18 @@
     void el.offsetWidth;
     el.classList.add('sve-flash');
     window.setTimeout(() => el.classList.remove('sve-flash'), 1300);
-    /* mark the landed-on dot immediately: the scroll listener's rAF may not
+    /* mark the landed-on dash immediately: the scroll coalescer may not
      * have run yet, and the reader sees the rail the moment the jump lands */
-    updateCurrentDot();
+    updateCurrentMark();
   }
 
-  function currentIndex() {
+  /* The rail is prompts only, so "current" is the last prompt whose top has
+   * passed the reading line. While an answer is on screen its owning prompt
+   * stays marked, which is what the rail is for. */
+  function currentRailIndex() {
     let current = 0;
-    turnsCache.forEach((t, i) => {
-      const r = t.el.getBoundingClientRect();
-      if (r.top <= 90 && r.bottom > 0) current = i;
+    railTurns.forEach((t, i) => {
+      if (t.el.getBoundingClientRect().top <= 90) current = i;
     });
     return current;
   }
@@ -610,8 +603,23 @@
       try { chrome.storage.sync.set({ [BOOKMARK_KEY]: bookmarks }); } catch (_) {}
     }
     syncStars();
-    if (railRenderFn) railRenderFn();
-    if (outlineOpen && outlineRenderFn) outlineRenderFn();
+    /* the rail's dash thickness is the bookmark cue, so it has to change the
+     * moment the star does — including a star clicked in the outline. Update
+     * the marks in place rather than re-rendering the strip: a hold is still
+     * in progress at this point and must not have its element replaced. */
+    if (railHost) {
+      const marks = railHost.shadowRoot ? railHost.shadowRoot.querySelectorAll('.mark') : [];
+      marks.forEach((m, i) => {
+        const t = railTurns[i];
+        if (t) m.setAttribute('aria-pressed', String(!!bookmarks[t.id]));
+      });
+    }
+    if (outlineOpen && outlineHost) {
+      outlineHost.shadowRoot.querySelectorAll('.star').forEach(s => {
+        const t = turnsCache[Number(s.dataset.i)];
+        if (t) s.setAttribute('aria-pressed', String(!!bookmarks[t.id]));
+      });
+    }
   }
 
   function syncStars() {
@@ -619,24 +627,42 @@
     turnsCache.forEach(t => { if (bookmarks[t.id]) t.el.classList.add('sve-starred'); });
   }
 
-  /* ---- the rail: one dot per turn, mapped to its place in the scroll ---- */
+  /* ---- the rail: one dash per prompt, evenly stacked in the middle ----
+   * Answers have no marker of their own: the rail is for the messages you
+   * sent. The dashes are a fixed, evenly spaced stack rather than a map of
+   * content offsets — answer lengths vary wildly, so content positions left
+   * the gaps ragged. The stack is centred in the viewport; when a chat has
+   * more prompts than fit, the strip scrolls instead of shrinking the gaps. */
 
   const RAIL_STYLE = `
     :host { all: initial; }
-    .wrap { font-family: "Matter", system-ui, -apple-system, "Segoe UI", sans-serif; }
-    .strip { position: relative; width: 14px; }
-    .dot {
-      position: absolute; left: 3px; width: 8px; height: 8px; margin-top: -4px;
-      border-radius: 50%; padding: 0; border: 1px solid var(--sve-border, #ccc);
-      background: transparent; cursor: pointer; transition: transform .12s ease;
+    .wrap {
+      position: relative;
+      font-family: "Matter", system-ui, -apple-system, "Segoe UI", sans-serif;
     }
-    .dot:hover { transform: scale(1.5); }
-    .dot.u { background: var(--sve-accent, #516cdc); border-color: var(--sve-accent, #516cdc); }
-    .dot.r { width: 5px; height: 5px; left: 4.5px; opacity: .55; }
-    .dot.s { box-shadow: 0 0 0 2px var(--sve-accent, #516cdc); }
-    .dot[aria-current="true"] { transform: scale(1.6); }
+    .strip {
+      display: flex; flex-direction: column; align-items: center; justify-content: safe center;
+      gap: 8px; width: 24px; max-height: min(55vh, 480px);
+      overflow-y: auto; scrollbar-width: none;
+    }
+    .strip::-webkit-scrollbar { display: none; }
+    .mark {
+      flex: 0 0 auto; width: 24px; height: 24px; padding: 0; border: 0; border-radius: 6px;
+      display: flex; align-items: center; justify-content: center;
+      background: transparent; cursor: pointer;
+    }
+    .mark::before {
+      content: ""; display: block; width: 10px; height: 2px; border-radius: 1px;
+      background: var(--sve-muted, #888); opacity: .7;
+      transition: width .12s ease, height .12s ease, background-color .12s ease, opacity .12s ease;
+    }
+    .mark:hover::before, .mark:focus-visible::before { width: 16px; opacity: 1; }
+    .mark[aria-current="true"]::before { width: 18px; background: var(--sve-accent, #516cdc); opacity: 1; }
+    .mark[aria-pressed="true"]::before { height: 3px; background: var(--sve-accent, #516cdc); opacity: 1; }
+    .mark:focus-visible { outline: 2px solid var(--sve-accent, #516cdc); outline-offset: 0; }
     .open {
-      position: absolute; left: 0; bottom: -26px; width: 14px; height: 18px;
+      position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
+      width: 18px; height: 18px;
       font: 600 10px/1 system-ui, sans-serif; color: var(--sve-muted, #888);
       background: var(--sve-card, #fff); border: 1px solid var(--sve-border, #ddd);
       border-radius: 6px; cursor: pointer; padding: 0;
@@ -645,7 +671,7 @@
   `;
 
   function removeRail() {
-    if (railHost) { railHost.remove(); railHost = null; railRenderFn = null; }
+    if (railHost) { railHost.remove(); railHost = null; }
   }
 
   function ensureRail() {
@@ -658,7 +684,7 @@
     railHost.style.cssText = 'position:fixed;right:10px;top:50%;transform:translateY(-50%);z-index:2147482000;';
     const shadow = railHost.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' + RAIL_STYLE + '</style>' +
-      '<div class="wrap"><div class="strip" role="list" aria-label="Conversation turns"></div>' +
+      '<div class="wrap"><div class="strip" role="list" aria-label="Prompts"></div>' +
       '<button class="open" type="button" title="Conversation outline (Alt+Shift+O)">≡</button></div>';
 
     const strip = shadow.querySelector('.strip');
@@ -676,22 +702,22 @@
       longFired = false;
       pressTimer = window.setTimeout(() => {
         longFired = true;
-        toggleStar(turnsCache[i]);
+        toggleStar(railTurns[i]);
       }, 520);
     };
-    const dotIndex = e => {
-      const dot = e.target.closest && e.target.closest('.dot');
-      return dot ? Number(dot.dataset.i) : -1;
+    const markIndex = e => {
+      const mark = e.target.closest && e.target.closest('.mark');
+      return mark ? Number(mark.dataset.i) : -1;
     };
     ['pointerdown', 'mousedown'].forEach(ev =>
-      strip.addEventListener(ev, e => { const i = dotIndex(e); if (i >= 0) startPress(i); }));
+      strip.addEventListener(ev, e => { const i = markIndex(e); if (i >= 0) startPress(i); }));
     ['pointerup', 'pointerleave', 'pointercancel', 'mouseup', 'mouseleave'].forEach(ev =>
       strip.addEventListener(ev, () => window.clearTimeout(pressTimer)));
     strip.addEventListener('click', e => {
-      const i = dotIndex(e);
+      const i = markIndex(e);
       if (i < 0) return;
       if (longFired) { longFired = false; return; }
-      jumpToEl(turnsCache[i] && turnsCache[i].el);
+      jumpToEl(railTurns[i] && railTurns[i].el);
     });
 
     document.body.appendChild(railHost);
@@ -701,35 +727,26 @@
     if (!railHost || !settings.showRail) return;
     const strip = railHost.shadowRoot && railHost.shadowRoot.querySelector('.strip');
     if (!strip) return;
-    if (!turnsCache.length) { removeRail(); return; }
+    if (!railTurns.length) { removeRail(); return; }
 
-    scrollEl = findScroller(turnsCache[0].el);
-    const sRect = scrollEl ? scrollEl.getBoundingClientRect().top : 0;
-    const contentH = scrollEl ? scrollEl.scrollHeight : document.documentElement.scrollHeight;
-    const stripH = Math.max(120, Math.min(Math.round(window.innerHeight * 0.6), 480));
-    strip.style.height = stripH + 'px';
-
-    strip.innerHTML = turnsCache.map((t, i) => {
-      const r = t.el.getBoundingClientRect();
-      const top = scrollEl ? r.top + scrollEl.scrollTop - sRect : r.top + window.scrollY;
-      const frac = contentH > 0 ? Math.min(1, top / contentH) : i / turnsCache.length;
-      const star = bookmarks[t.id] ? ' s' : '';
+    strip.innerHTML = railTurns.map((t, i) => {
       const label = turnLabel(t.el);
-      return '<button type="button" class="dot ' + t.role + star + '" data-i="' + i + '" ' +
-        'style="top:' + (frac * 100).toFixed(2) + '%" title="' + escapeHtml(label) + '" ' +
-        'aria-label="Turn ' + (i + 1) + ': ' + escapeHtml(label) + '" ' +
+      return '<button type="button" class="mark" data-i="' + i + '" ' +
+        'title="' + escapeHtml(label) + '" ' +
+        'aria-label="Prompt ' + (i + 1) + ' of ' + railTurns.length + ': ' + escapeHtml(label) + '" ' +
+        'aria-current="' + (i === currentRailIndex() ? 'true' : 'false') + '" ' +
         'aria-pressed="' + (bookmarks[t.id] ? 'true' : 'false') + '"></button>';
     }).join('');
 
-    updateCurrentDot();
+    updateCurrentMark();
   }
 
-  function updateCurrentDot() {
-    if (!railHost || !turnsCache.length) return;
-    const dots = railHost.shadowRoot ? railHost.shadowRoot.querySelectorAll('.dot') : [];
-    if (!dots.length) return;
-    const current = currentIndex();
-    dots.forEach((d, i) => d.setAttribute('aria-current', String(i === current)));
+  function updateCurrentMark() {
+    if (!railHost || !railTurns.length) return;
+    const marks = railHost.shadowRoot ? railHost.shadowRoot.querySelectorAll('.mark') : [];
+    if (!marks.length) return;
+    const current = currentRailIndex();
+    marks.forEach((m, i) => m.setAttribute('aria-current', String(i === current)));
   }
 
   /* ---- the outline: every prompt, and the headings under it ---- */
@@ -761,7 +778,7 @@
   `;
 
   function removeOutline() {
-    if (outlineHost) { outlineHost.remove(); outlineHost = null; outlineRenderFn = null; }
+    if (outlineHost) { outlineHost.remove(); outlineHost = null; }
     outlineOpen = false;
   }
 
@@ -885,11 +902,12 @@
       document.querySelectorAll('.sve-starred').forEach(el => el.classList.remove('sve-starred'));
     }
     turnsCache = turns;
+    railTurns = turns.filter(t => t.role === 'user');
     syncStars();
     if (settings.showRail) ensureRail(); else removeRail();
     if (railHost) renderRail();
     if (outlineOpen) renderOutline();
-    updateCurrentDot();
+    updateCurrentMark();
   }
 
   function scheduleNav() {
@@ -900,13 +918,23 @@
     }, 250);
   }
 
+  /* Coalesce scroll updates with a short timer rather than rAF: a background
+   * tab (the e2e fixture sits behind the popup) throttles timers to about 1s
+   * but pauses rAF entirely, and the current dash must still be correct when
+   * the reader comes back. 80ms is under one frame of visible scrolling. */
+  let markTimer = 0;
   window.addEventListener('scroll', () => {
-    if (navRaf) return;
-    navRaf = window.requestAnimationFrame(() => { navRaf = 0; updateCurrentDot(); });
+    if (markTimer) return;
+    markTimer = window.setTimeout(() => {
+      markTimer = 0;
+      updateCurrentMark();
+    }, 80);
   }, { capture: true, passive: true });
 
-  /* j/k between turns, gg/GG to the ends — never while the reader is typing.
-   * A click on a rail dot leaves focus inside the shadow root, and a keydown
+  /* j/k between prompts, gg/G to the first and last — never while the reader
+   * is typing. The rail is prompt-only, so stepping answers would move the
+   * reading position while the marked dash stayed put.
+   * A click on a rail dash leaves focus inside the shadow root, and a keydown
    * then retargets to the host — a guard that looked for our own hosts would
    * swallow every key after the first click. composedPath() sees the real
    * focused element, so only our search box counts as "typing here". */
@@ -925,24 +953,24 @@
     }
     if (e.key === 'Escape' && outlineOpen) { e.preventDefault(); toggleOutline(false); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
-    if (!turnsCache.length) return;
+    if (!railTurns.length) return;
 
     const now = Date.now();
     if (e.key === 'g' && !e.shiftKey) {
-      if (now - pendingG < 700) { e.preventDefault(); pendingG = 0; jumpToEl(turnsCache[0].el); }
+      if (now - pendingG < 700) { e.preventDefault(); pendingG = 0; jumpToEl(railTurns[0].el); }
       else pendingG = now;
       return;
     }
     pendingG = 0;
 
-    if (e.key === 'G') { e.preventDefault(); jumpToEl(turnsCache[turnsCache.length - 1].el); return; }
+    if (e.key === 'G') { e.preventDefault(); jumpToEl(railTurns[railTurns.length - 1].el); return; }
     if (e.key === 'j' || e.key === 'k') {
       e.preventDefault();
-      const cur = currentIndex();
+      const cur = currentRailIndex();
       const next = e.key === 'j'
-        ? Math.min(turnsCache.length - 1, cur + 1)
+        ? Math.min(railTurns.length - 1, cur + 1)
         : Math.max(0, cur - 1);
-      jumpToEl(turnsCache[next].el);
+      jumpToEl(railTurns[next].el);
     }
   }
 
