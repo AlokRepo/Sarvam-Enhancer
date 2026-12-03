@@ -271,7 +271,7 @@ try {
   await sleep(600);
 
   const popupEval = async expression => {
-    const { result } = await rpc(popupWs, 'Runtime.evaluate', { expression, returnByValue: true });
+    const { result } = await rpc(popupWs, 'Runtime.evaluate', { expression, returnByValue: true, awaitPromise: true });
     return result?.value;
   };
   const pickTheme = id => popupEval(
@@ -717,7 +717,7 @@ try {
   await pressKey('o', 79, 1 | 8);
   const outline = await navState();
   expect('Alt+Shift+O opens the conversation outline', outline.outlineOpen, outline.outlineOpen);
-  expect('the outline lists every prompt and the headings under it', outline.outlineRows === 10, outline.outlineRows);
+  expect('the outline lists every prompt and the headings under it', outline.outlineRows === 11, outline.outlineRows);
 
   await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
     const o = document.getElementById('sve-outline-host');
@@ -1039,7 +1039,104 @@ try {
   expect('the composer returns to left-to-right for English',
     (ltrComposer.composerGaps || {}).leftGap < 30 && (ltrComposer.composerGaps || {}).rightGap > 30, ltrComposer.composerGaps);
 
+  /* 3h. The em dash the model writes. Indus leans on it in nearly every
+   * answer ("Understood — a short reply it is"), which reads as a machine
+   * tell. The extension cannot ask the model to stop, so it rewrites the
+   * rendered text — and has to stay honest about what is text and what is
+   * code, and about a node the app rewrites while a response streams. */
+  const dashState = async () => {
+    await sleep(400);
+    return evalJson(ws, `JSON.stringify((() => {
+      const inAnswer = sel => [...document.querySelectorAll('.sarvam-markdown--response ' + sel)];
+      const byText = (list, needle) => (list || []).find(el => (el.textContent || '').includes(needle));
+      const ps = inAnswer('p');
+      const comment = [...document.querySelectorAll('pre code span')].map(s => s.textContent || '').join('');
+      const inline = [...document.querySelectorAll('[data-streamdown="inline-code"]')]
+        .find(chip => (chip.textContent || '').includes('\u2014'));
+      const find = needle => {
+        const el = [...document.querySelectorAll('.sarvam-markdown--response p, .sarvam-markdown--response h2')]
+          .find(n => (n.textContent || '').includes(needle));
+        return el ? el.textContent.trim() : null;
+      };
+      const prompt = [...document.querySelectorAll('.sarvam-markdown--user p')]
+        .find(n => (n.textContent || '').includes('hash table'));
+      return {
+        reply: find('short reply'),
+        heading: find('the fast case'),
+        range: find('2021'),
+        opener: find('opens a line'),
+        prompt: prompt ? prompt.textContent.trim() : null,
+        inline: inline ? inline.textContent : null,
+        comment: comment.includes('sqrt(n) — naive but clear')
+      };
+    })())`);
+  };
+
+  const dash = await dashState();
+  expect('the em dash in an answer becomes a comma',
+    dash.reply === 'Understood, a short reply it is. What would you like to do next?', dash.reply);
+  expect('a dash inside a heading is rewritten too',
+    dash.heading === 'Caching, the fast case', dash.heading);
+  expect('the reader\'s own prompt is left alone',
+    dash.prompt === 'What is a hash table?', dash.prompt);
+  expect('code keeps its dash — inline and in the block',
+    dash.inline === 'a — b' && dash.comment === true, { inline: dash.inline, comment: dash.comment });
+  expect('a numeric range and a compound en dash are untouched',
+    dash.range === 'Ranges like 2021–2024 and compounds like well–known keep their dash.', dash.range);
+  expect('a dash that opens a line is dropped, not comma-ised',
+    dash.opener === 'A dash that opens a line is dropped, not turned into a comma.', dash.opener);
+
+  await setSelect('emdash', 'colon');
+  const colon = await dashState();
+  expect('colon mode replaces the dash with a colon',
+    colon.reply === 'Understood: a short reply it is. What would you like to do next?',
+    colon.reply);
+
+  await setSelect('emdash', 'space');
+  const space = await dashState();
+  expect('space mode just closes the gap',
+    space.reply === 'Understood a short reply it is. What would you like to do next?', space.reply);
+
+  await setSelect('emdash', 'off');
+  const off = await dashState();
+  expect('off restores the model\'s own punctuation',
+    off.reply === 'Understood — a short reply it is. What would you like to do next?'
+      && off.range === 'Ranges like 2021–2024 and compounds like well–known keep their dash.',
+    { reply: off.reply, range: off.range });
+
+  await setSelect('emdash', 'comma');
+  /* the Markdown export must carry the model's own punctuation, not this
+   * reading view's — and the reading view has to come back afterwards. */
+  const exported = await popupEval(`(async () => {
+    const tabs = await chrome.tabs.query({ url: ['http://127.0.0.1:8099/*'] });
+    if (!tabs.length) return 'no-fixture-tab';
+    const r = await chrome.tabs.sendMessage(tabs[0].id, { type: 'SVE_EXPORT_CHAT' });
+    return r && r.markdown ? r.markdown : 'none';
+  })()`);
+  expect('the Markdown export keeps the model\'s own dashes',
+    typeof exported === 'string' && exported.includes('Understood — a short reply')
+      && !exported.includes('Understood, a short reply'),
+    typeof exported === 'string' ? exported.slice(0, 90) : exported);
+  const afterExport = await dashState();
+  expect('the reading view is swept again after the export',
+    afterExport.reply === 'Understood, a short reply it is. What would you like to do next?',
+    afterExport.reply);
+
+  /* a streamed answer rewrites the same text node as it arrives. The sweep
+   * re-bases on the app's text instead of eating what it wrote. */
+  const streamed = await evalJson(ws, `(async () => {
+    const p = [...document.querySelectorAll('.sarvam-markdown--response p')]
+      .find(n => (n.textContent || '').includes('short reply'));
+    if (!p || !p.firstChild) return 'no-node';
+    p.firstChild.nodeValue = 'Understood — a chunk — that arrived later';
+    await new Promise(r => setTimeout(r, 700));
+    return JSON.stringify(p.textContent.trim());
+  })()`);
+  expect('a text node the app rewrites is swept again, from the new text',
+    streamed === 'Understood, a chunk, that arrived later', streamed);
+
   /* put the page back to its defaults for the screenshots below */
+  await setSelect('emdash', 'comma');
   await setSelect('codeFont', 'matter-mono');
   await setSelect('textFont', 'matter');
   await setRange('textSize', '16');

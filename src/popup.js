@@ -2,12 +2,13 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter', showRail: true, showOutline: true, saveDrafts: true };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter', showRail: true, showOutline: true, saveDrafts: true, emdash: 'comma' };
   const BOOKMARK_KEY = 'sve:bookmarks';
   const SNIPPET_KEY = 'sve:snippets';
   const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
   const READING_WIDTHS = ['narrow', 'default', 'wide', 'full'];
   const normSnow = v => (v === true ? 'light' : v === false ? 'off' : SNOW_MODES.includes(v) ? v : 'light');
+  const EMDASH_MODES = ['comma', 'colon', 'space', 'off'];
   const seasonal = () => [11, 0, 1].includes(new Date().getMonth());
   const ENT = { 38: 'amp', 60: 'lt', 62: 'gt', 34: 'quot', 39: '#39' };
   const esc = s => String(s).replace(/[&<>"']/g, c => '&' + ENT[c.charCodeAt(0)] + ';');
@@ -31,6 +32,7 @@
   const fab = $('fab');
   const showRail = $('showRail');
   const showOutline = $('showOutline');
+  const emdash = $('emdash');
   const saveDrafts = $('saveDrafts');
   const bmList = $('bmList');
   const bmCount = $('bmCount');
@@ -113,6 +115,7 @@
     showRail.checked = !!settings.showRail;
     showOutline.checked = !!settings.showOutline;
     saveDrafts.checked = settings.saveDrafts !== false;
+    emdash.value = EMDASH_MODES.includes(settings.emdash) ? settings.emdash : 'comma';
     const mode = normSnow(settings.snow);
     for (const btn of snowModes.querySelectorAll('button')) {
       btn.setAttribute('aria-checked', String(btn.dataset.snow === mode));
@@ -159,6 +162,7 @@
   showRail.addEventListener('change', () => save({ showRail: showRail.checked }));
   showOutline.addEventListener('change', () => save({ showOutline: showOutline.checked }));
   saveDrafts.addEventListener('change', () => save({ saveDrafts: saveDrafts.checked }));
+  emdash.addEventListener('change', () => { settings.emdash = emdash.value; save({ emdash: settings.emdash }); });
   snowModes.addEventListener('click', e => {
     const btn = e.target.closest('button[data-snow]');
     if (!btn || btn.disabled) return;

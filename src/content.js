@@ -18,7 +18,11 @@
     textFont: 'matter',
     showRail: true,
     showOutline: true,
-    saveDrafts: true
+    saveDrafts: true,
+    /* the em dash the model reaches for in every other sentence. 'comma' is
+     * what a person would have written; 'off' leaves the model's own
+     * punctuation in place, and there is a reader-facing control for it. */
+    emdash: 'comma'
   };
 
   /* Indus drives every typeface through two of its own custom properties:
@@ -97,7 +101,8 @@
         textFont: settings.textFont,
         showRail: settings.showRail,
         showOutline: settings.showOutline,
-        saveDrafts: settings.saveDrafts
+        saveDrafts: settings.saveDrafts,
+        emdash: settings.emdash
       }));
     } catch (_) {}
   }
@@ -109,6 +114,7 @@
         chrome.storage.sync.get(DEFAULTS, value => {
           settings = { ...DEFAULTS, ...(value || {}) };
           settings.snow = normSnow(settings.snow);
+          settings.emdash = normEmDash(settings.emdash);
           writeCache();
           resolve();
         });
@@ -195,6 +201,197 @@
     if (!settings.showOutline) toggleOutline(false);
     if (panelOpen && refreshPanel) refreshPanel();
     scheduleCodeScan();
+    scheduleEmDash();
+  }
+
+  /* ---- the em dash ----
+   * Indus answers lean on the em dash ("Understood — a short reply it is"),
+   * which reads as a machine tell and puts a gap where punctuation belongs.
+   * The only place the extension can act is the rendered DOM: the app streams
+   * its answer, React owns it, and there is no network and no access to the
+   * prompt. A text-node sweep replaces the dash with the punctuation a person
+   * would have used, and leaves the model's text alone when the reader says
+   * so.
+   *
+   * Two things the sweep has to survive: the app rewrites text nodes while a
+   * response streams (a node's data is not stable), and re-running the sweep
+   * on text that was already swept must not eat punctuation twice. Both are
+   * handled by remembering, per node, the text as it came from the app: the
+   * dash is re-derived from the original every time, so any number of passes,
+   * interleaved with any number of app rewrites, produce the same result.
+   *
+   * Only the answer's own prose is swept — `[data-indus-user-anchor]` is the
+   * reader's message, `pre`/`code`/`kbd`/`samp` are code (an em dash in a
+   * comment is a character, not a clause break), and the composer is the
+   * reader's draft. */
+
+  const EMDASH_MODES = ['off', 'comma', 'colon', 'space'];
+  function normEmDash(v) {
+    return EMDASH_MODES.includes(v) ? v : 'off';
+  }
+
+  /* the joins, per mode. "comma" is the sentence flow a person would have
+   * written; "colon" keeps the announce-then-explain shape the model reaches
+   * for; "space" just closes the gap. */
+  const EMDASH_REPLACEMENT = { comma: ', ', colon: ': ', space: ' ' };
+
+  /* the ASCII hyphen-minus is deliberately absent: it is a hyphen in a
+     compound ("right-to-left"), never a clause break. An en dash keeps its
+     compound exemption below. */
+  const DASH_CHAR = /[\u2013\u2014\u2015]/;
+  const DASH_SKIP_SELECTOR = 'pre, code, kbd, samp, svg, math, textarea, [contenteditable="true"]';
+
+  /* What a dash becomes, given the characters either side of it: a dash that
+   * starts a line (or a bracket) is the model's meta marker ("— no, I did
+   * not") and is dropped; a dash between digits is a range (2021–2024) and is
+   * kept; a dash followed by a sentence end or a closing bracket is dropped
+   * with no replacement. Everything else is a clause break and takes the
+   * replacement for the mode. */
+  function emDashReplace(dash, before, after, replacement) {
+    if (before === '' || before === '(' || before === '[' || before === '{') return '';
+    if (/[0-9]/.test(before) && /[0-9]/.test(after)) return dash;
+    if (after === '' || after === '.' || after === ',' || after === ';' || after === '!'
+      || after === '?' || after === ')' || after === ']' || after === '}') return '';
+    return replacement;
+  }
+
+  function sweepDashes(text, mode) {
+    if (!text || mode === 'off' || !DASH_CHAR.test(text)) return text;
+    const replacement = EMDASH_REPLACEMENT[mode] || ', ';
+    let out = '';
+    let capitalNext = false;
+    let i = 0;
+    const n = text.length;
+    while (i < n) {
+      const ch = text[i];
+      if (!DASH_CHAR.test(ch)) {
+        /* a meta marker that opened the line was dropped: the sentence it left behind
+         * starts lower-case, and "no, i did not" reads like a typo. */
+        if (capitalNext && ch >= 'a' && ch <= 'z') { capitalNext = false; out += ch.toUpperCase(); }
+        else out += ch;
+        i++;
+        continue;
+      }
+      /* one dash or a run of them; a run collapses to a single replacement */
+      let j = i;
+      while (j < n && DASH_CHAR.test(text[j])) j++;
+      /* an en dash with no space around it is a compound ("well–known"), not a
+       * clause break — leave it alone */
+      if (ch === '\u2013'
+        && !(i === 0 || /\s/.test(text[i - 1]))
+        && !(j < n && /\s/.test(text[j]))) {
+        out += text.slice(i, j);
+        i = j;
+        continue;
+      }
+      let k = out.length;
+      while (k > 0 && /\s/.test(out[k - 1])) k--;
+      const before = k > 0 ? out[k - 1] : '';
+      let m = j;
+      while (m < n && /\s/.test(text[m])) m++;
+      const after = m < n ? text[m] : '';
+      const kept = emDashReplace(text.slice(i, j), before, after, replacement);
+      if (kept === '') {
+        /* a dash with nothing before it opens the block ("\u2014 no, i did not"):
+         * drop it and let the sentence carry its own capital. */
+        if (out.trim() === '') capitalNext = true;
+        out = out.slice(0, k);
+        i = j;
+      } else {
+        out = out.slice(0, k) + kept;
+        i = m;
+      }
+    }
+    return out;
+  }
+
+  /* Per text node, a record of two things: the text exactly as the app wrote
+   * it (raw), and what the sweep last wrote from it (wrote). The sweep always
+   * re-derives from raw, so any number of passes produce the same result —
+   * including passes with a different mode, which must rewrite an already
+   * swept node rather than treat its own output as the app's new text.
+   *
+   * A node the app rewrites (a streamed answer updates the same text node as
+   * tokens arrive) shows up as data that matches neither raw nor wrote, and
+   * is re-based so nothing the app wrote is lost. */
+  const emDashRecords = new WeakMap();
+  let emDashTimer = 0;
+  let emDashMode = 'off';
+
+  function sweepAnswer(el, mode) {
+    const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+        const p = node.parentElement;
+        if (p && p.closest(DASH_SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
+        return NodeFilter.FILTER_ACCEPT;
+      }
+    });
+    let node;
+    while ((node = walker.nextNode())) {
+      let rec = emDashRecords.get(node);
+      if (!rec) rec = { raw: node.nodeValue, wrote: node.nodeValue };
+      else if (node.nodeValue !== rec.raw && node.nodeValue !== rec.wrote) {
+        /* the app rewrote this node under us — a streamed answer does exactly
+         * that. Re-base on the new text so nothing the app wrote is lost. */
+        rec.raw = node.nodeValue;
+      }
+      rec.wrote = sweepDashes(rec.raw, mode);
+      emDashRecords.set(node, rec);
+      if (node.nodeValue !== rec.wrote) node.nodeValue = rec.wrote;
+    }
+  }
+
+  function applyEmDash() {
+    emDashMode = normEmDash(settings.emdash);
+    [...document.querySelectorAll('[data-turn-block]')]
+      .filter(el => !el.hasAttribute('data-indus-user-anchor'))
+      .forEach(el => sweepAnswer(el, emDashMode));
+  }
+
+  function scheduleEmDash() {
+    if (emDashTimer) window.clearTimeout(emDashTimer);
+    emDashTimer = window.setTimeout(() => {
+      emDashTimer = 0;
+      applyEmDash();
+    }, 120);
+  }
+
+  /* Put the model's own punctuation back for the paths that must not carry
+   * this reading view's punctuation (the Markdown export, the copy of a
+   * selection). Returns a function that re-applies the sweep afterwards, so a
+   * caller can wrap a synchronous read of the DOM and put things back. */
+  function restoreEmDash() {
+    const touched = [];
+    [...document.querySelectorAll('[data-turn-block]')]
+      .filter(el => !el.hasAttribute('data-indus-user-anchor'))
+      .forEach(el => {
+        const walker = document.createTreeWalker(el, NodeFilter.SHOW_TEXT, {
+          acceptNode(node) {
+            const p = node.parentElement;
+            if (!node.nodeValue) return NodeFilter.FILTER_REJECT;
+            if (p && p.closest(DASH_SKIP_SELECTOR)) return NodeFilter.FILTER_REJECT;
+            return NodeFilter.FILTER_ACCEPT;
+          }
+        });
+        let node;
+        while ((node = walker.nextNode())) {
+          const rec = emDashRecords.get(node);
+          if (!rec) continue;
+          if (node.nodeValue !== rec.raw) touched.push([node, rec.raw, node.nodeValue]);
+          node.nodeValue = rec.raw;
+        }
+      });
+    return () => {
+      /* only put back what we took out — the app may have written in between,
+       * then re-apply the sweep synchronously so the reader never sees a
+       * frame of the model's own dashes while an export reads the text */
+      touched.forEach(([node, was]) => {
+        const rec = emDashRecords.get(node);
+        if (rec && node.nodeValue === rec.raw) node.nodeValue = was;
+      });
+      applyEmDash();
+    };
   }
 
   /* line numbers — Indus renders every code line as its own block-level
@@ -1301,6 +1498,18 @@
 
   /* export conversation as Markdown */
   function exportChatToMarkdown() {
+    /* the exported markdown is the model's own text, not this reading view's */
+    const restore = restoreEmDash();
+    try {
+      return exportChatToMarkdownNow();
+    } catch (e) {
+      throw e;
+    } finally {
+      restore();
+    }
+  }
+
+  function exportChatToMarkdownNow() {
     const userMessages = document.querySelectorAll('.sarvam-markdown--user');
     const responseMessages = document.querySelectorAll('.sarvam-markdown--response');
     if (userMessages.length === 0 && responseMessages.length === 0) {
@@ -1353,6 +1562,7 @@
     if (cached) {
       settings = { ...DEFAULTS, ...cached };
       settings.snow = normSnow(settings.snow);
+      settings.emdash = normEmDash(settings.emdash);
       applyAll();
     }
 
@@ -1377,6 +1587,7 @@
         }
         for (const key of Object.keys(changes)) settings[key] = changes[key].newValue;
         settings.snow = normSnow(settings.snow);
+        settings.emdash = normEmDash(settings.emdash);
         writeCache();
         applyAll();
         syncFabIcon();
@@ -1406,7 +1617,7 @@
     /* code blocks and answers stream in; rescan when the DOM changes — the
      * same debounce feeds the line numbers, the unknown-token contrast lift
      * and the message rail, so a long answer costs one pass, not three. */
-    new MutationObserver(() => { scheduleCodeScan(); scheduleNav(); }).observe(root, { childList: true, subtree: true });
+    new MutationObserver(() => { scheduleCodeScan(); scheduleNav(); scheduleEmDash(); }).observe(root, { childList: true, subtree: true, characterData: true });
 
     /* handle export chat message from popup */
     chrome.runtime.onMessage.addListener((msg, sender, sendResponse) => {

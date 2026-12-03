@@ -161,6 +161,25 @@ check('the fixture carries the app\'s turn markers',
   fixtureHtml.includes('data-indus-user-anchor') && fixtureHtml.includes('data-turn-block'));
 check('the fixture scrolls inside an overlay, like the app',
   /chat-scrollbar-overlay/.test(fixtureHtml));
+/* Em dashes (M21). Sarvam writes an em dash in nearly every answer, and the
+ * only lever a content script has is the rendered text, so the sweep has to
+ * be scoped, idempotent and honest about the DOM it must never touch. */
+check('the em-dash reading mode is a four-way setting',
+  /EMDASH_MODES = \['off', 'comma', 'colon', 'space'\]/.test(contentJs)
+  && /function normEmDash/.test(contentJs));
+check('the sweep skips code, the composer and the reader\'s prompts',
+  /DASH_SKIP_SELECTOR = 'pre, code/.test(contentJs)
+  && /data-indus-user-anchor/.test(contentJs));
+check('the sweep is idempotent — it re-derives from the app\'s own text',
+  /emDashRecords/.test(contentJs) && /sweepDashes\(rec\.raw, mode\)/.test(contentJs));
+check('the em-dash modes are also in the popup defaults',
+  /emdash: 'comma'/.test(popupJs) && popupHtml.includes('id="emdash"'));
+check('the fixture carries the em and en dashes the sweep must handle',
+  fixtureHtml.includes('Understood — a short reply')
+  && fixtureHtml.includes('2021–2024')
+  && fixtureHtml.includes('well–known')
+  && fixtureHtml.includes('a — b'));
+
 for (const id of ['showRail', 'showOutline']) {
   check(`popup control exists: #${id}`, popupHtml.includes(`id="${id}"`));
   check(`popup reads #${id}`, popupJs.includes(`$('${id}')`));

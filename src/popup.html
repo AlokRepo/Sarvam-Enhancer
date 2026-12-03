@@ -47,6 +47,17 @@
       <output id="widthOut" class="muted">Default</output>
     </div>
     <input id="readingWidth" type="range" min="0" max="3" step="1" value="1" aria-label="Reading width: narrow, default, wide, full">
+    <div class="row">
+      <label for="emdash">Em dash in answers</label>
+      <select id="emdash" aria-label="How the em dash in answers is rendered">
+        <option value="comma">Comma</option>
+        <option value="colon">Colon</option>
+        <option value="space">Just a space</option>
+        <option value="off">Keep the dash</option>
+      </select>
+    </div>
+    <p class="hint">Sarvam writes an em dash in nearly every answer. This only changes how it reads
+      on screen &mdash; prompts, code and the Markdown export keep the model&rsquo;s own text.</p>
   </section>
 
   <section>
