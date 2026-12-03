@@ -822,6 +822,151 @@ try {
   await waitState(ws, s => s.theme && s.fab, 20000);
   await sleep(600);
 
+  /* 3f2. Holding the reading position (M22).
+   *
+   * Indus pins the transcript to the bottom while an answer streams, and once
+   * more when it lands: measured on the live app, a reader who scrolled up
+   * mid-stream was back at the bottom within ~1.4s. The app only ever writes
+   * scrollTop, so the fixture can play every part exactly — grow a response
+   * the way a stream does, scroll the reader up the way a reader does, then
+   * write scrollTop the way the app does — and the hold has to put the reader
+   * back. With the setting off, the same sequence has to leave the reader
+   * where the app put them: the feature is a choice, not a default. */
+  const pillState = async () => {
+    await sleep(350);
+    return evalJson(ws, `JSON.stringify((() => {
+      const pill = document.getElementById('sve-pill-host');
+      const sr = pill && pill.shadowRoot;
+      const el = document.querySelector('.chat-scrollbar-overlay');
+      const style = s => { const b = sr && sr.querySelector(s); return b ? b.style.visibility || b.style.display || 'shown' : null; };
+      return {
+        pill: !!pill,
+        up: style('.up'),
+        down: style('.down'),
+        back: style('.back'),
+        scrollTop: el ? Math.round(el.scrollTop) : null,
+        max: el ? Math.round(el.scrollHeight - el.clientHeight) : null,
+      };
+    })())`);
+  };
+  const setScroll = async top => {
+    await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+      const s = document.querySelector('.chat-scrollbar-overlay');
+      s.scrollTop = ${top};
+      s.dispatchEvent(new Event('scroll'));
+      return 'ok';
+    })()`, returnByValue: true });
+    await sleep(600);
+    return pillState();
+  };
+  const clickPill = sel => rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    const b = document.getElementById('sve-pill-host').shadowRoot.querySelector('${sel}');
+    if (!b) return 'missing';
+    b.click();
+    return 'clicked';
+  })()`, returnByValue: true });
+
+  /* the pill offers a direction only when there is somewhere to go */
+  const pillTop = await setScroll(0);
+  expect('at the first prompt the pill hides up and shows down',
+    pillTop.up === 'hidden' && pillTop.down === 'visible' && pillTop.back === 'none', pillTop);
+  const pillMid = await setScroll(400);
+  expect('in the middle both directions are offered',
+    pillMid.up === 'visible' && pillMid.down === 'visible', pillMid);
+  const pillBottom = await setScroll(pillMid.max);
+  expect('at the latest answer the pill hides down',
+    pillBottom.up === 'visible' && pillBottom.down === 'hidden', pillBottom);
+
+  await clickPill('.up');
+  await sleep(700);
+  const jumpedTop = await pillState();
+  expect('the up button jumps to the first prompt', jumpedTop.scrollTop < 20, jumpedTop);
+  await clickPill('.down');
+  await sleep(700);
+  const jumpedBottom = await pillState();
+  expect('the down button jumps to the latest answer',
+    jumpedBottom.scrollTop > jumpedBottom.max - 40, jumpedBottom);
+  expect('a jump leaves a way back', jumpedBottom.back !== 'none', jumpedBottom.back);
+  await clickPill('.back');
+  await sleep(700);
+  const cameBack = await pillState();
+  expect('the way back returns to the position before the jump',
+    cameBack.scrollTop < 40 && cameBack.back === 'none', cameBack);
+
+  /* the same return, from the keyboard: two apostrophes, like vim's jump back */
+  const reading = await setScroll(600);
+  await pressKey('g', 71, 0, 2);
+  const afterGg = await pillState();
+  expect('a keyboard jump also arms the return', afterGg.back !== 'none' && afterGg.scrollTop < 40, afterGg);
+  await pressKey("'", 222, 0, 2);
+  const afterApos = await pillState();
+  expect('two apostrophes put the reader back where they were reading',
+    Math.abs(afterApos.scrollTop - 600) < 48 && afterApos.back === 'none', afterApos);
+
+  /* ---- the hold itself ----
+   *
+   * A response that keeps growing is a stream; a scrollTop written to the
+   * bottom is the app's pin. Two runs of the same three moves, with the
+   * setting off and then on, and only one of them may end with the reader
+   * still where they were reading. */
+  const startFakeStream = () => rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    const resp = [...document.querySelectorAll('.sarvam-markdown--response')].pop();
+    if (!resp) return 'no-response';
+    window.__fakeStream = setInterval(() => resp.appendChild(document.createTextNode(' streamed words')), 200);
+    return 'ok';
+  })()`, returnByValue: true });
+  const stopFakeStream = () => rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    if (window.__fakeStream) { clearInterval(window.__fakeStream); window.__fakeStream = 0; }
+    return 'ok';
+  })()`, returnByValue: true });
+  const pinToBottom = () => rpc(ws, 'Runtime.evaluate', { expression: `(() => {
+    const s = document.querySelector('.chat-scrollbar-overlay');
+    s.scrollTop = s.scrollHeight;
+    s.dispatchEvent(new Event('scroll'));
+    return 'ok';
+  })()`, returnByValue: true });
+
+  /* off (the default): the reader is moved, exactly as Indus ships it */
+  const heldOff = await setScroll(400);
+  await startFakeStream();
+  await sleep(900);
+  await pinToBottom();
+  await sleep(1100);
+  const movedAway = await pillState();
+  expect('with the hold off, the app pin moves the reader to the bottom',
+    movedAway.scrollTop > heldOff.scrollTop + 400, movedAway);
+  await stopFakeStream();
+  await sleep(400);
+
+  /* on: the same three moves, and the reader is still reading at 400 */
+  /* the popup writes storage; the content script re-applies on onChanged —
+   * no page reload, so Chrome's scroll restoration cannot move the reader
+   * out from under the test before the hold is armed */
+  await popupEval(`(() => { chrome.storage.sync.set({ holdScroll: true }); return 'set'; })()`);
+  await sleep(600);
+  const holding = await setScroll(400);
+  await startFakeStream();
+  /* the fixture tab is backgrounded: the nav debounce is a throttled timer,
+   * so give it two ticks to observe the stream and arm the hold before the
+   * app-style pin is written */
+  await sleep(2600);
+
+  await pinToBottom();
+
+  await sleep(600);
+  await sleep(1200);
+  const stillReading = await pillState();
+  expect('with the hold on, the reader keeps their place while the answer streams',
+    Math.abs(stillReading.scrollTop - 400) < 64, stillReading);
+  await stopFakeStream();
+  await sleep(500);
+
+  /* put the setting back the way it ships, for the sections that follow */
+  await popupEval(`(() => { chrome.storage.sync.set({ holdScroll: false }); return 'set'; })()`);
+  await rpc(ws, 'Page.reload', { ignoreCache: true });
+  await waitState(ws, s => s.theme && s.fab, 20000);
+  await sleep(600);
+
   /* 3f. Composer — drafts, snippets, quote reply, send key.
    *
    * The live sweep proved Indus saves nothing you type: a marker in the

@@ -2,7 +2,7 @@
 (() => {
   'use strict';
 
-  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter', showRail: true, showOutline: true, saveDrafts: true, emdash: 'comma' };
+  const DEFAULTS = { theme: 'auto', codeFontSize: 13, wrap: false, showFab: true, snow: 'light', readingWidth: 'default', codeFont: 'matter-mono', showLineNumbers: false, textSize: 16, textFont: 'matter', showRail: true, showOutline: true, saveDrafts: true, emdash: 'comma', holdScroll: false, showScrollPill: true };
   const BOOKMARK_KEY = 'sve:bookmarks';
   const SNIPPET_KEY = 'sve:snippets';
   const SNOW_MODES = ['off', 'frost', 'light', 'heavy'];
@@ -34,6 +34,8 @@
   const showOutline = $('showOutline');
   const emdash = $('emdash');
   const saveDrafts = $('saveDrafts');
+  const holdScroll = $('holdScroll');
+  const showScrollPill = $('showScrollPill');
   const bmList = $('bmList');
   const bmCount = $('bmCount');
   const snippetList = $('snippetList');
@@ -115,6 +117,8 @@
     showRail.checked = !!settings.showRail;
     showOutline.checked = !!settings.showOutline;
     saveDrafts.checked = settings.saveDrafts !== false;
+    holdScroll.checked = !!settings.holdScroll;
+    showScrollPill.checked = settings.showScrollPill !== false;
     emdash.value = EMDASH_MODES.includes(settings.emdash) ? settings.emdash : 'comma';
     const mode = normSnow(settings.snow);
     for (const btn of snowModes.querySelectorAll('button')) {
@@ -163,6 +167,8 @@
   showOutline.addEventListener('change', () => save({ showOutline: showOutline.checked }));
   saveDrafts.addEventListener('change', () => save({ saveDrafts: saveDrafts.checked }));
   emdash.addEventListener('change', () => { settings.emdash = emdash.value; save({ emdash: settings.emdash }); });
+  holdScroll.addEventListener('change', () => save({ holdScroll: holdScroll.checked }));
+  showScrollPill.addEventListener('change', () => save({ showScrollPill: showScrollPill.checked }));
   snowModes.addEventListener('click', e => {
     const btn = e.target.closest('button[data-snow]');
     if (!btn || btn.disabled) return;

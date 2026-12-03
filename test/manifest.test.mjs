@@ -175,6 +175,24 @@ check('the sweep skips code, the composer and the reader\'s prompts',
   && /data-indus-user-anchor/.test(contentJs));
 check('the sweep is idempotent — it re-derives from the app\'s own text',
   /emDashRecords/.test(contentJs) && /sweepDashes\(rec\.raw, mode\)/.test(contentJs));
+/* Holding the reading position (M22). Indus pins the transcript to the
+ * bottom while an answer streams, so the reader's place is defended by
+ * watching scrollTop - a programmatic scroll fires no scroll event in a
+ * background tab, and the rail's spy is a timer for the same reason. */
+check('the reading position is held without waiting for scroll events',
+  /function holdCheck/.test(contentJs) && /el\.scrollTop = heldTop/.test(contentJs)
+  && /setInterval/.test(contentJs));
+check('a wheel of the reader arms the hold, the bottom drops it',
+  /addEventListener\('wheel'/.test(contentJs) && /heldTop = null/.test(contentJs));
+check('a jump stands down and keeps the position it left',
+  /lastJumpTop = Math\.round/.test(contentJs) && /function goBack/.test(contentJs));
+check('the scroll pill and the hold are settings, off and on by default',
+  /holdScroll: false/.test(contentJs) && /showScrollPill: true/.test(contentJs)
+  && /holdScroll: false/.test(popupJs) && /showScrollPill: true/.test(popupJs)
+  && popupHtml.includes('id="holdScroll"') && popupHtml.includes('id="showScrollPill"'));
+check('the hold only acts while the stream is live',
+  /function streamIsLive/.test(contentJs) && /lastChangeAt/.test(contentJs));
+
 check('the em-dash modes are also in the popup defaults',
   /emdash: 'comma'/.test(popupJs) && popupHtml.includes('id="emdash"'));
 check('the fixture carries the em and en dashes the sweep must handle',

@@ -19,6 +19,12 @@
     showRail: true,
     showOutline: true,
     saveDrafts: true,
+    /* Indus pins the transcript to the bottom while an answer streams and again
+     * when it lands, so a reader who scrolled up to re-read is yanked back
+     * down. Off by default: following the answer is what most readers want,
+     * and this only stands between the reader and the app when asked to. */
+    holdScroll: false,
+    showScrollPill: true,
     /* the em dash the model reaches for in every other sentence. 'comma' is
      * what a person would have written; 'off' leaves the model's own
      * punctuation in place, and there is a reader-facing control for it. */
@@ -102,7 +108,9 @@
         showRail: settings.showRail,
         showOutline: settings.showOutline,
         saveDrafts: settings.saveDrafts,
-        emdash: settings.emdash
+        emdash: settings.emdash,
+        holdScroll: settings.holdScroll,
+        showScrollPill: settings.showScrollPill
       }));
     } catch (_) {}
   }
@@ -200,6 +208,8 @@
     if (settings.showRail) rebuildNav(); else removeRail();
     if (!settings.showOutline) toggleOutline(false);
     if (panelOpen && refreshPanel) refreshPanel();
+    if (settings.showScrollPill) ensurePill(); else removePill();
+    if (!settings.holdScroll) { heldTop = null; stopHoldPoll(); }
     scheduleCodeScan();
     scheduleEmDash();
   }
@@ -759,8 +769,106 @@
     }));
   }
 
+  /* ---- hold the reading position ----
+   * Indus pins the transcript to the bottom while an answer streams, and once
+   * more when the answer lands: measured live, a reader who scrolled up
+   * mid-stream was back at the bottom within ~1.4s. The app only ever writes
+   * scrollTop, so the reader's place is defended by watching that value rather
+   * than by listening for scroll events — a programmatic scroll fires no event
+   * in a background tab (where the e2e fixture sits), and the rail's spy is a
+   * timer for the same reason. */
+  const SCROLLER_SEL = '.chat-scrollbar-overlay, [class*="chat-scrollbar-overlay"]';
+  let heldTop = null;        /* the position we defend; null = not defending */
+  let lastUserIntent = 0;    /* when the reader last turned the wheel themselves */
+  let lastJumpTop = null;    /* where the reader was before a jump */
+  let lastRespLen = -1;      /* answer length, to see a stream without app APIs */
+  let lastChangeAt = 0;
+  let holdTimer = 0;
+  let pendingApos = 0;
+
+  function scrollerEl() {
+    return document.querySelector(SCROLLER_SEL);
+  }
+
+  /* "is an answer arriving" without reaching into the app: a response body
+   * whose length changed since the last look is streaming, and it keeps
+   * counting as live for a while after the last token — the final pin lands
+   * *after* the stream settles, which is when the yank was measured.
+   *
+   * The first sighting of a page is never a stream: it is the extension
+   * booting on a page that already holds a finished conversation. Treating
+   * it as one would arm the hold at wherever the reader happens to be —
+   * which on a fresh load is the top — and defend that spot for seconds
+   * against the reader's own scrolling. */
+  function streamIsLive() {
+    const len = [...document.querySelectorAll('.sarvam-markdown--response')]
+      .reduce((n, e) => n + (e.textContent || '').length, 0);
+    const now = Date.now();
+    if (lastRespLen === -1) { lastRespLen = len; lastChangeAt = now; return false; }
+    if (len !== lastRespLen) { lastRespLen = len; lastChangeAt = now; return true; }
+    return now - lastChangeAt < 1600;
+  }
+
+  /* A wheel or touch is the only thing that means "I am reading here now". It
+   * arms the hold wherever the reader stopped, and drops it again at the
+   * bottom — following a fresh answer is what they asked for there. */
+  window.addEventListener('wheel', () => {
+    lastUserIntent = Date.now();
+    if (!settings.holdScroll) return;
+    const el = scrollerEl();
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    if (el.scrollTop >= max - 8) { heldTop = null; return; }
+    if (heldTop === null && el.scrollTop <= max - 64) heldTop = el.scrollTop;
+    else heldTop = el.scrollTop;
+    startHoldPoll();
+  }, { capture: true, passive: true });
+
+  /* A stream that starts while the reader is already reading above the bottom
+   * is the case the reviews complain about: the first pin would move them, so
+   * the hold is armed before it happens. */
+  function armHoldForStream() {
+    if (!settings.holdScroll || heldTop !== null) return;
+    const el = scrollerEl();
+    if (!el) return;
+    const max = el.scrollHeight - el.clientHeight;
+    if (max <= 8) return;
+    if (el.scrollTop <= max - 64) { heldTop = el.scrollTop; startHoldPoll(); }
+  }
+
+  function holdCheck() {
+    if (!settings.holdScroll || heldTop === null) return;
+    const el = scrollerEl();
+    if (!el) { heldTop = null; return; }
+    /* the reader moved less than a moment ago: that scroll is theirs */
+    if (Date.now() - lastUserIntent < 400) return;
+    if (Math.abs(el.scrollTop - heldTop) > 8) el.scrollTop = heldTop;
+  }
+
+  function startHoldPoll() {
+    if (holdTimer) return;
+    holdTimer = window.setInterval(() => {
+      if (heldTop === null || !settings.holdScroll) { stopHoldPoll(); return; }
+      if (!streamIsLive() && Date.now() - lastChangeAt > 6000) {
+        heldTop = null;
+        stopHoldPoll();
+        return;
+      }
+      holdCheck();
+    }, 120);
+  }
+
+  function stopHoldPoll() {
+    if (holdTimer) { window.clearInterval(holdTimer); holdTimer = 0; }
+  }
+
   function jumpToEl(el) {
     if (!el) return;
+    /* a jump is deliberate: the hold stands down so the reader goes where they
+     * asked, and the position they left is kept for the return chip */
+    const sc = scrollerEl();
+    if (sc) lastJumpTop = Math.round(sc.scrollTop);
+    heldTop = null;
     el.scrollIntoView({ behavior: 'auto', block: 'start' });
     el.classList.remove('sve-flash');
     void el.offsetWidth;
@@ -769,6 +877,100 @@
     /* mark the landed-on dash immediately: the scroll coalescer may not
      * have run yet, and the reader sees the rail the moment the jump lands */
     updateCurrentMark();
+    updatePill();
+  }
+
+  /* the return chip: put the reader back where they were reading before the
+   * last jump, to the pixel */
+  function goBack() {
+    const el = scrollerEl();
+    if (!el || lastJumpTop === null) return;
+    el.scrollTop = lastJumpTop;
+    heldTop = null;
+    lastJumpTop = null;
+    lastUserIntent = Date.now();
+    updateCurrentMark();
+    updatePill();
+  }
+
+  /* ---- the scroll pill: top, bottom, and the way back ---- */
+
+  const PILL_STYLE = `
+    :host { all: initial; }
+    .wrap {
+      position: fixed; right: 14px; bottom: 136px; z-index: 2147482000;
+      display: flex; flex-direction: column; align-items: center; gap: 6px;
+      font-family: "Matter", system-ui, sans-serif;
+    }
+    button {
+      width: 30px; height: 30px; border: 1px solid var(--sve-border, #ddd);
+      border-radius: 9px; background: var(--sve-card, #fff); color: var(--sve-muted, #666);
+      box-shadow: 0 4px 14px rgba(0,0,0,.18); cursor: pointer; padding: 0;
+      display: grid; place-items: center;
+      font: 600 13px/1 system-ui, sans-serif;
+    }
+    button:hover { color: var(--sve-accent, #516cdc); border-color: var(--sve-accent, #516cdc); }
+    .back { width: auto; padding: 0 9px; font-size: 11.5px;
+            display: inline-flex; align-items: center; gap: 4px; }
+  `;
+
+  let pillHost = null;
+
+  function ensurePill() {
+    if (!settings.showScrollPill) return removePill();
+    if (pillHost) return;
+    if (!document.body) return;
+    pillHost = document.createElement('div');
+    pillHost.id = 'sve-pill-host';
+    pillHost.style.cssText = 'position:fixed;right:0;bottom:0;z-index:2147482000;pointer-events:none;';
+    const shadow = pillHost.attachShadow({ mode: 'open' });
+    shadow.innerHTML = '<style>' + PILL_STYLE + '</style>' +
+      '<div class="wrap">' +
+        '<button type="button" class="up" title="Jump to the first prompt" aria-label="Jump to the top">↑</button>' +
+        '<button type="button" class="back" title="Back to where you were reading" aria-label="Back to the previous reading position">← Back</button>' +
+        '<button type="button" class="down" title="Jump to the latest answer" aria-label="Jump to the bottom">↓</button>' +
+      '</div>';
+    shadow.querySelector('.wrap').style.pointerEvents = 'auto';
+    shadow.querySelector('.up').addEventListener('click', () => {
+      const el = scrollerEl();
+      if (el) pillMove(el, 0);
+    });
+    shadow.querySelector('.down').addEventListener('click', () => {
+      const el = scrollerEl();
+      if (el) pillMove(el, el.scrollHeight);
+    });
+    shadow.querySelector('.back').addEventListener('click', goBack);
+    document.body.appendChild(pillHost);
+    updatePill();
+  }
+
+  function removePill() {
+    if (pillHost) { pillHost.remove(); pillHost = null; }
+  }
+
+  /* the pill's own moves are jumps like any other: the position the reader
+   * left is kept for the return chip, and the hold stands down rather than
+   * fighting them */
+  function pillMove(el, top) {
+    lastJumpTop = Math.round(el.scrollTop);
+    lastUserIntent = Date.now();
+    el.scrollTop = top;
+    heldTop = null;
+    updateCurrentMark();
+    updatePill();
+  }
+
+  function updatePill() {
+    if (!pillHost) return;
+    const el = scrollerEl();
+    if (!el || !settings.showScrollPill) { pillHost.style.display = 'none'; return; }
+    pillHost.style.display = '';
+    const max = el.scrollHeight - el.clientHeight;
+    const top = el.scrollTop;
+    const sr = pillHost.shadowRoot;
+    sr.querySelector('.up').style.visibility = top > 240 ? 'visible' : 'hidden';
+    sr.querySelector('.down').style.visibility = top < max - 240 ? 'visible' : 'hidden';
+    sr.querySelector('.back').style.display = lastJumpTop !== null ? '' : 'none';
   }
 
   /* The rail is prompts only, so "current" is the last prompt whose top has
@@ -1115,6 +1317,9 @@
     if (railHost) renderRail();
     if (outlineOpen) renderOutline();
     updateCurrentMark();
+    /* a stream that starts here arms the hold before the app's first pin */
+    if (settings.holdScroll && streamIsLive()) armHoldForStream();
+    updatePill();
   }
 
   function scheduleNav() {
@@ -1135,6 +1340,7 @@
     markTimer = window.setTimeout(() => {
       markTimer = 0;
       updateCurrentMark();
+      updatePill();
     }, 80);
   }, { capture: true, passive: true });
 
@@ -1172,6 +1378,14 @@
       return;
     }
     pendingG = 0;
+    /* two apostrophes put the reader back where they were reading before the
+     * last jump, the way vim's double-quote jump does */
+    if (e.key === "'") {
+      if (now - pendingApos < 700) { e.preventDefault(); pendingApos = 0; goBack(); }
+      else pendingApos = now;
+      return;
+    }
+    pendingApos = 0;
 
     if (e.key === 'G') { e.preventDefault(); jumpToEl(railTurns[railTurns.length - 1].el); return; }
     if (e.key === 'j' || e.key === 'k') {
@@ -1645,7 +1859,7 @@
       }
     });
 
-    window.addEventListener('DOMContentLoaded', () => { ensureFab(); ensureSnow(); syncFabIcon(); rebuildNav(); });
+    window.addEventListener('DOMContentLoaded', () => { ensureFab(); ensureSnow(); ensurePill(); syncFabIcon(); rebuildNav(); });
     ensureSnow();
     syncFabIcon();
   }
