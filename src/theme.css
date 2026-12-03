@@ -209,6 +209,50 @@ html[data-sve-theme] :not(pre) > code {
   padding: 0.1em 0.35em;
 }
 
+/* ---------- right-to-left text: Urdu, Kashmiri, Sindhi ---------- */
+
+/* Indus ships no RTL handling at all — its own stylesheets carry no
+ * `direction: rtl`, no `[dir=…]` selectors and no `unicode-bidi` (checked
+ * against the CDN copies), so a Perso-Arabic paragraph inherits the
+ * document's LTR base direction. The browser still reorders the Arabic runs,
+ * but the line is left-aligned and trailing digits or punctuation land on
+ * the wrong side of the sentence.
+ *
+ * `unicode-bidi: plaintext` gives each block its direction from its own
+ * first strong character, so an Urdu paragraph runs right-to-left while an
+ * English paragraph in the same answer stays left-to-right, and a mixed line
+ * orders its digits and Latin words correctly. It is set on the leaf blocks
+ * only, and unicode-bidi is not inherited, so `pre` and `code` keep the
+ * document's direction: code is LTR by convention. */
+html[data-sve-theme] .sarvam-markdown p,
+html[data-sve-theme] .sarvam-markdown li,
+html[data-sve-theme] .sarvam-markdown blockquote,
+html[data-sve-theme] .sarvam-markdown h1,
+html[data-sve-theme] .sarvam-markdown h2,
+html[data-sve-theme] .sarvam-markdown h3,
+html[data-sve-theme] .sarvam-markdown h4,
+html[data-sve-theme] .sarvam-markdown h5,
+html[data-sve-theme] .sarvam-markdown h6,
+html[data-sve-theme] .indus-composer .tiptap,
+html[data-sve-theme] .indus-composer .ProseMirror,
+html[data-sve-theme] .indus-composer .tiptap p {
+  unicode-bidi: plaintext;
+}
+
+/* Table cells need both halves. The app pins `text-align: left !important` on
+ * its own cell classes, which would keep an Urdu cell left-aligned even with
+ * the direction fixed; `start` resolves to the right in an RTL cell and to the
+ * left in an LTR one, so an English table is unchanged. The streamdown cell
+ * attributes are listed alongside td/th because the app's table renders both
+ * shapes. */
+html[data-sve-theme] .sarvam-markdown td,
+html[data-sve-theme] .sarvam-markdown th,
+html[data-sve-theme] .sarvam-markdown [data-streamdown="table-cell"],
+html[data-sve-theme] .sarvam-markdown [data-streamdown="table-header-cell"] {
+  unicode-bidi: plaintext;
+  text-align: start !important;
+}
+
 /* ---------- message navigation ---------- */
 
 /* A starred turn keeps a thin accent rail so it can be spotted while

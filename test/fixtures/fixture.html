@@ -73,6 +73,10 @@
   .bdy { overflow-x: auto; border-radius: 6px; border: 1px solid rgb(var(--tatva-border-primary));
          background: hsl(var(--background)); padding: 14px; }
   pre { margin: 0; line-height: 1.6; }
+  /* mirrors the app's own pin on streamdown table cells, so the RTL cell check
+     really proves our rule beats it */
+  .sarvam-markdown [data-streamdown="table-cell"],
+  .sarvam-markdown [data-streamdown="table-header-cell"] { text-align: left !important; }
   /* mirrors the app's utilities: color: var(--sdm-c) / dark:var(--shiki-dark) */
   pre span[style*="--sdm-c"] { color: var(--sdm-c, inherit); }
   html.dark pre span[style*="--sdm-c"] { color: var(--shiki-dark, var(--sdm-c, inherit)); }
@@ -183,6 +187,41 @@
           <p>Frequency counts and memo tables.</p>
         </div>
         <div class="ts">10:04</div>
+      </div>
+    <!-- turns 7-8: Perso-Arabic content. The app ships no RTL handling of its
+         own, so each of these paragraphs needs per-block auto direction. -->
+      <div data-indus-user-anchor class="group flex w-full max-w-[95%] flex-col gap-tatva-4 is-user">
+        <div class="ml-auto flex w-fit min-w-0 max-w-[80%] flex-col items-end gap-tatva-4">
+          <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--user">
+            <p>یہ ایک آزمائشی پیغام ہے۔</p>
+            <p>هي هڪ آزمايشي پيغام آهي۔</p>
+            <p>یہ چھُ اکھ آزائشی پیغام۔</p>
+          </div>
+        </div>
+        <div class="ts">10:05</div>
+      </div>
+
+      <div data-turn-block class="flex flex-col gap-tatva-8">
+        <div class="space-y-4 whitespace-normal sarvam-markdown sarvam-markdown--response">
+          <p>جی ہاں، یہurdو اور anglic متن دونوں کو درست ترتیب میں دکھاتا ہے۔</p>
+          <h2>خلاصہ</h2>
+          <p>اهمل المعلومات باللغة العربية مع 42 números و English words.</p>
+          <p>This English paragraph must stay left-to-right in the same answer.</p>
+
+          <!-- a table with the app's own cell attributes. The live app pins
+               text-align:left!important on those cells (found in its CSS), so
+               the fixture pins it too — otherwise the RTL cell check is blind
+               to the one rule that would defeat the fix. -->
+          <table style="border-collapse:collapse;width:100%">
+            <thead>
+              <tr><th data-streamdown="table-header-cell" style="padding:6px">نام</th><th data-streamdown="table-header-cell" style="padding:6px">Name</th></tr>
+            </thead>
+            <tbody>
+              <tr><td data-streamdown="table-cell" style="padding:6px">لاہور</td><td data-streamdown="table-cell" style="padding:6px">Lahore</td></tr>
+            </tbody>
+          </table>
+        </div>
+        <div class="ts">10:05</div>
       </div>
     </div><!-- /chat column -->
     </div><!-- /chat-scrollbar-overlay -->

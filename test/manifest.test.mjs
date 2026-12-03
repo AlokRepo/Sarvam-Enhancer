@@ -183,6 +183,21 @@ for (const id of ['saveDrafts', 'snipName', 'snipBody', 'snipSave', 'snippetList
 check('the fixture composer is editable and starts empty like the app',
   /contenteditable="true"/.test(fixtureHtml) && /class="composer tiptap ProseMirror" contenteditable="true"[^>]*><\/div>/.test(fixtureHtml));
 
+/* RTL text. The app's own stylesheets carry no `direction: rtl`, no `[dir=…]`
+ * selectors and no `unicode-bidi` (checked against the CDN copies), so Urdu,
+ * Kashmiri and Sindhi inherit the document's LTR base direction. The fix is
+ * per-block (`unicode-bidi: plaintext`), which is why it must NOT reach
+ * `pre`/`code`: code is LTR by convention. */
+const cssNoComments = themeCss.replace(/\/\*[\s\S]*?\*\//g, '');
+  const rtlRule = (cssNoComments.match(/[^{}]*\{[^{}]*unicode-bidi:\s*plaintext[^{}]*\}/) || [''])[0];
+  /* the selector half only: the declaration's own property name contains
+   * "code" (unicode-bidi) and would read as a false positive */
+  const rtlSelectors = rtlRule.split('{')[0] || '';
+  check('RTL text gets per-block auto direction', /unicode-bidi:\s*plaintext/.test(themeCss));
+  check('the bidi rule stays off code blocks', !/pre|code/i.test(rtlSelectors), rtlSelectors.trim().slice(0, 60));
+  check('the rule reaches the composer too', /indus-composer/.test(rtlSelectors));
+check('the fixture carries Perso-Arabic content', /[\u0600-\u06FF]{3,}/.test(fixtureHtml));
+
 if (failures.length) {
   console.log(`\n${failures.length} manifest failure(s) across ${checks} checks`);
   for (const f of failures) console.log('  ✗ ' + f);

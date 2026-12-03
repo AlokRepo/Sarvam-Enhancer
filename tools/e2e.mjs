@@ -569,7 +569,7 @@ try {
   };
 
   const nav = await navState();
-  expect('message rail mounts with one dot per turn', nav.rail && nav.dots === 6, nav.dots);
+  expect('message rail mounts with one dot per turn', nav.rail && nav.dots === 8, nav.dots);
 
   const dotPoint = async i => evalJson(ws, `JSON.stringify((() => {
     const rail = document.getElementById('sve-rail-host');
@@ -664,7 +664,7 @@ try {
   await pressKey('o', 79, 1 | 8);
   const outline = await navState();
   expect('Alt+Shift+O opens the conversation outline', outline.outlineOpen, outline.outlineOpen);
-  expect('the outline lists every prompt and the headings under it', outline.outlineRows === 8, outline.outlineRows);
+  expect('the outline lists every prompt and the headings under it', outline.outlineRows === 10, outline.outlineRows);
 
   await rpc(ws, 'Runtime.evaluate', { expression: `(() => {
     const o = document.getElementById('sve-outline-host');
@@ -709,7 +709,7 @@ try {
 
   await popupEval(`(() => { const t = document.querySelector('#showRail'); if (!t) return 'missing'; t.checked = true; t.dispatchEvent(new Event('change', { bubbles: true })); return 'ok'; })()`);
   const railOn = await navState();
-  expect('the rail comes back when switched on', railOn.rail && railOn.dots === 6, railOn.dots);
+  expect('the rail comes back when switched on', railOn.rail && railOn.dots === 8, railOn.dots);
 
   /* an empty chat mounts nothing */
   await rpc(ws, 'Page.navigate', { url: ORIGIN + '/empty.html' });
@@ -850,6 +850,95 @@ try {
    * the app's send is not on a key path a content script can reach. Rather
    * than ship a control that works everywhere except where it matters, the
    * feature was removed — see .opencode/context.md for the full record. */
+
+  /* 3g. Right-to-left text — Urdu, Kashmiri, Sindhi.
+   *
+   * Discovery first: the app's own stylesheets carry no `direction: rtl`, no
+   * `[dir=…]` selectors and no `unicode-bidi`, so these scripts inherit the
+   * document's LTR base direction. The browser reorders the Arabic runs but
+   * the line is left-aligned and trailing digits land wrong. `plaintext`
+   * fixes it per block, which is why an English paragraph in the same answer
+   * must come out untested-but-unchanged here. */
+  /* Chrome does not resolve `direction` for a `plaintext` block (the computed
+   * value stays the inherited 'ltr'), so the outcome is asserted the way a
+   * reader sees it: which edge of the paragraph the text hugs. A right-to-left
+   * line starts at the right edge; a left-to-right one at the left. */
+  const rtlState = async () => {
+    await sleep(400);
+    return evalJson(ws, `JSON.stringify((() => {
+      const ARABIC = /[\\u0600-\\u06FF]/;
+      const ps = [...document.querySelectorAll('.sarvam-markdown p')];
+      const arabicFirst = ps.find(p => ARABIC.test((p.textContent || '').trim()[0] || ''));
+      const latinFirst = ps.find(p => /^[A-Za-z]/.test((p.textContent || '').trim()));
+      const gaps = el => {
+        if (!el) return null;
+        const r = document.createRange();
+        r.selectNodeContents(el);
+        const b = r.getBoundingClientRect();
+        const q = el.getBoundingClientRect();
+        return { rightGap: Math.round(q.right - b.right), leftGap: Math.round(b.left - q.left) };
+      };
+      const code = document.querySelector('pre code');
+      const urduCell = document.querySelector('[data-streamdown="table-header-cell"]');
+      const latinCell = document.querySelectorAll('[data-streamdown="table-cell"]')[1];
+      const column = [...document.querySelectorAll('div')].find(d => (d.className || '').toString().indexOf('max-w-[720px]') !== -1 && !d.querySelector('.indus-composer'));
+      const ed = document.querySelector('.composer.tiptap.ProseMirror');
+      return {
+        arabicBidi: arabicFirst ? getComputedStyle(arabicFirst).unicodeBidi : null,
+        arabicGaps: gaps(arabicFirst),
+        latinGaps: gaps(latinFirst),
+        codeBidi: code ? getComputedStyle(code).unicodeBidi : null,
+        codeDirection: code ? getComputedStyle(code).direction : null,
+        urduCellGaps: gaps(urduCell),
+        latinCellGaps: gaps(latinCell),
+        columnDirection: column ? getComputedStyle(column).direction : null,
+        composerBidi: ed ? getComputedStyle(ed).unicodeBidi : null,
+        composerGaps: gaps(ed)
+      };
+    })())`);
+  };
+
+  const rtl = await rtlState();
+  expect('the bidi rule reaches the message blocks', rtl.arabicBidi === 'plaintext', rtl.arabicBidi);
+  expect('an Urdu paragraph hugs the right edge',
+    (rtl.arabicGaps || {}).rightGap < 30 && (rtl.arabicGaps || {}).leftGap > 30, rtl.arabicGaps);
+  expect('an English paragraph in the same answer hugs the left edge',
+    (rtl.latinGaps || {}).leftGap < 30 && (rtl.latinGaps || {}).rightGap > 30, rtl.latinGaps);
+  expect('code blocks are left untouched by the bidi rule',
+    rtl.codeBidi !== 'plaintext' && rtl.codeDirection === 'ltr', { bidi: rtl.codeBidi, direction: rtl.codeDirection });
+  /* the app pins text-align:left!important on its table cells — without the
+   * `start` override an Urdu cell would stay left-aligned */
+  expect('an Urdu table cell hugs the right edge',
+    (rtl.urduCellGaps || {}).rightGap < 30 && (rtl.urduCellGaps || {}).leftGap > 30, rtl.urduCellGaps);
+  expect('an English table cell keeps its left alignment',
+    (rtl.latinCellGaps || {}).leftGap < 30 && (rtl.latinCellGaps || {}).rightGap > 30, rtl.latinCellGaps);
+  expect('the chat column itself stays left-to-right', rtl.columnDirection === 'ltr', rtl.columnDirection);
+
+  /* the composer: type Urdu, the editor goes RTL; type English, back to LTR */
+  await pageEval(`(() => {
+    const ed = document.querySelector('.composer.tiptap.ProseMirror');
+    ed.focus();
+    const s = window.getSelection();
+    s.selectAllChildren(ed);
+    document.execCommand('insertText', false, 'یہ ایک آزمائشی پیغام ہے۔');
+    return 'typed';
+  })()`);
+  await sleep(400);
+  const rtlComposer = await rtlState();
+  expect('the composer follows the Urdu the reader types',
+    (rtlComposer.composerGaps || {}).rightGap < 30 && (rtlComposer.composerGaps || {}).leftGap > 30, rtlComposer.composerGaps);
+  await pageEval(`(() => {
+    const ed = document.querySelector('.composer.tiptap.ProseMirror');
+    ed.focus();
+    const s = window.getSelection();
+    s.selectAllChildren(ed);
+    document.execCommand('insertText', false, 'plain english here');
+    return 'typed';
+  })()`);
+  await sleep(400);
+  const ltrComposer = await rtlState();
+  expect('the composer returns to left-to-right for English',
+    (ltrComposer.composerGaps || {}).leftGap < 30 && (ltrComposer.composerGaps || {}).rightGap > 30, ltrComposer.composerGaps);
 
   /* put the page back to its defaults for the screenshots below */
   await setSelect('codeFont', 'matter-mono');

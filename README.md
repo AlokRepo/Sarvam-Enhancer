@@ -61,6 +61,12 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
   for first). No network, no account.
 - **Quote reply** — select any passage of an answer and a small **Ask about this** chip appears;
   one click puts the quotation into the composer under what you had already written.
+- **Right-to-left text** — Urdu, Kashmiri and Sindhi render correctly: each paragraph takes its
+  direction from its own first strong character (`unicode-bidi: plaintext`), so an Urdu paragraph
+  runs right-to-left while an English paragraph in the same answer stays left-to-right, and a
+  mixed line orders its digits and Latin words correctly. Table cells follow their own direction
+  too, which needed overriding the app's own `text-align: left !important`. Code blocks stay
+  left-to-right: code is LTR by convention.
 - **Conversation export** — one-click Markdown export (copies to clipboard + downloads `.md`).
 - **Settings portability** — export/import all settings as JSON.
 - **Floating button** — same theme list without leaving the page.
@@ -239,7 +245,7 @@ then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
 The build and tests that back this:
 
 ```powershell
-npm test        # 709 contrast/CSS assertions + 88 manifest-wiring checks + stale-CSS guard + snow performance guards
+npm test        # 709 contrast/CSS assertions + 92 manifest-wiring checks + stale-CSS guard + snow performance guards
 npm run e2e     # loads the unpacked extension in a real Chrome via CDP
 npm run check
 ```
@@ -264,7 +270,7 @@ src/content.js             theme lock, storage sync, runtime contrast fallback, 
 src/popup.html|css|js      toolbar UI
 scripts/build-themes.mjs
 test/contrast.test.mjs     709 assertions
-test/manifest.test.mjs     88 wiring + perf checks
+test/manifest.test.mjs     92 wiring + perf checks
 tools/e2e.mjs              Chrome CDP load test
 tools/theme-audit.mjs      design-time audit: accent visibility, role separation
 tools/build-icons.ps1      regenerates icons/ from artwork
