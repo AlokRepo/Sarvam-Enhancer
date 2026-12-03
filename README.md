@@ -245,13 +245,13 @@ then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
 | Viewports 480 / 768 / 1100 / 1536px | floating button never covers the send button |
 | Settings page, profile menu, Token Factory modal | themed, worst 6.15:1 |
 | Appearance setting in the app | **none exists** — this extension is the only mechanism |
-| Em dashes in a completed chat | answers read as commas, code and prompts keep their dash, the Markdown export carries the dash |
-| Long-thread navigation on a completed chat | rail dashes, `gg` lands the first prompt (scrollTop 10, held over 1.1s), hold-to-star writes a bookmark, the popup's Jump lands on it |
+| Em dashes in a completed chat | answers read as commas on a 5-prompt thread; colon, space and off all switch live through the popup; the Python comment `# fast — each n is computed only once` keeps its dash in every mode, the inline chip `--remote-debugging-port` keeps its ASCII hyphens, and the Markdown export (clipboard + `.md`) carries the model's own dash with the reader view back on commas immediately |
+| Long-thread navigation on a completed chat | 5 prompts → 5 dashes, evenly stacked (step 32px, centre offset 0.1px, every dash on screen), the current dash follows the reading position, `gg` lands the first prompt (scrollTop 10) and `G`/`j`/`k` step prompts once the composer is blurred, a 900ms hold turns the last dash into a 3px accent bar and stars the turn, a plain click jumps, and the outline lists all 5 prompts with the two headings under the memoisation answer |
 
 The build and tests that back this:
 
 ```powershell
-npm test        # 709 contrast/CSS assertions + 92 manifest-wiring checks + stale-CSS guard + snow performance guards
+npm test        # 709 contrast/CSS assertions + 98 manifest-wiring checks + stale-CSS guard + snow performance guards
 npm run e2e     # loads the unpacked extension in a real Chrome via CDP
 npm run check
 ```
