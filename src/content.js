@@ -757,6 +757,159 @@
    * list gets shipped. A wrapper that itself matches (some builds group a
    * pair) is dropped in favour of the outermost element, so one turn is never
    * counted twice. */
+  /* ---- find in this conversation ----
+   * Ctrl+F is the browser's page find and Indus' chat pane is a scrollable
+   * overlay inside the page, so it cannot find a phrase from an answer two
+   * screens up. CSS Custom Highlights mark the matches without touching a
+   * single text node — the app owns the streaming DOM and the em-dash sweep
+   * keeps records keyed by node, so wrapping matches in <mark> would corrupt
+   * both. Each hit is a Range over the app's own text. */
+  const SEARCH_STYLE_ID = 'sve-search-highlights';
+  const HIT_ALL = 'sve-find-all';
+  const HIT_NOW = 'sve-find-current';
+  let searchHost = null;
+  let searchOpen = false;
+  let searchTimer = 0;
+  let searchHits = [];
+  let searchHit = 0;
+
+  function ensureSearchStyle() {
+    if (document.getElementById(SEARCH_STYLE_ID) || !document.head) return;
+    const s = document.createElement('style');
+    s.id = SEARCH_STYLE_ID;
+    s.textContent =
+      '::highlight(sve-find-all){background:#ffd54a;color:#111;}' +
+      '::highlight(sve-find-current){background:#ff8f3f;color:#111;}';
+    document.head.appendChild(s);
+  }
+
+  function clearHighlights() {
+    if (typeof CSS === 'undefined' || !CSS.highlights) return;
+    CSS.highlights.delete(HIT_ALL);
+    CSS.highlights.delete(HIT_NOW);
+  }
+
+  function collectHits(query) {
+    searchHits = [];
+    searchHit = 0;
+    const q = query.trim().toLowerCase();
+    if (!q || typeof CSS === 'undefined' || !CSS.highlights) return;
+    const walker = document.createTreeWalker(document.body, NodeFilter.SHOW_TEXT, {
+      acceptNode(node) {
+        const el = node.parentElement;
+        return el && el.textContent && el.closest('[data-indus-user-anchor], [data-turn-block]')
+          ? NodeFilter.FILTER_ACCEPT : NodeFilter.FILTER_REJECT;
+      }
+    });
+    let node;
+    while ((node = walker.nextNode())) {
+      const text = node.nodeValue.toLowerCase();
+      let from = 0, at;
+      while ((at = text.indexOf(q, from)) !== -1) {
+        const r = document.createRange();
+        r.setStart(node, at);
+        r.setEnd(node, at + q.length);
+        searchHits.push(r);
+        from = at + q.length;
+      }
+    }
+  }
+
+  function paintHits() {
+    clearHighlights();
+    if (!searchHost || !searchHits.length) { updateSearchCount(); return; }
+    ensureSearchStyle();
+    CSS.highlights.set(HIT_ALL, new Highlight(...searchHits));
+    CSS.highlights.set(HIT_NOW, new Highlight(searchHits[searchHit]));
+    updateSearchCount();
+  }
+
+  function updateSearchCount() {
+    if (!searchHost) return;
+    const count = searchHost.shadowRoot && searchHost.shadowRoot.querySelector('.count');
+    if (count) count.textContent = searchHits.length ? (searchHit + 1) + '/' + searchHits.length : 'no matches';
+  }
+
+  function stepHit(dir) {
+    if (!searchHits.length) return;
+    searchHit = (searchHit + dir + searchHits.length) % searchHits.length;
+    paintHits();
+    const rect = searchHits[searchHit].getBoundingClientRect();
+    const el = scrollerEl();
+    if (rect && el && rect.height) {
+      const box = el.getBoundingClientRect();
+      el.scrollTop += rect.top - box.top - 140;
+      lastJumpTop = Math.round(el.scrollTop);
+      updatePill();
+    }
+  }
+
+  function runSearch() {
+    const input = searchHost && searchHost.shadowRoot && searchHost.shadowRoot.querySelector('.find');
+    if (!input) return;
+    collectHits(input.value);
+    paintHits();
+    if (searchHits.length) stepHit(0);
+  }
+
+  function toggleSearch(force) {
+    const want = force === undefined ? !searchOpen : !!force;
+    if (!want) {
+      window.clearTimeout(searchTimer);
+      clearHighlights();
+      searchHits = [];
+      searchHit = 0;
+      searchOpen = false;
+      if (searchHost) { searchHost.remove(); searchHost = null; }
+      return;
+    }
+    if (searchOpen && searchHost) {
+      const input = searchHost.shadowRoot.querySelector('.find');
+      if (input) input.focus();
+      return;
+    }
+    if (!document.body) return;
+    searchHost = document.createElement('div');
+    searchHost.id = 'sve-search-host';
+    const shadow = searchHost.attachShadow({ mode: 'open' });
+    shadow.innerHTML =
+      '<style>' +
+      ':host{all:initial;font-family:"Matter",system-ui,sans-serif;}' +
+      '.wrap{position:fixed;right:14px;top:76px;z-index:2147482100;display:flex;align-items:center;' +
+      'gap:5px;padding:6px 8px;border:1px solid var(--sve-border,#ddd);border-radius:10px;' +
+      'background:var(--sve-card,#fff);box-shadow:0 8px 26px rgba(0,0,0,.22);}' +
+      '.find{width:190px;padding:5px 7px;border:1px solid var(--sve-border,#ccc);border-radius:6px;' +
+      'background:var(--sve-surface,#fff);color:var(--sve-text,#111);font:13px/1.2 inherit;}' +
+      '.count{min-width:58px;text-align:center;color:var(--sve-muted,#666);font:11.5px/1 inherit;}' +
+      'button{border:0;background:transparent;color:var(--sve-muted,#666);cursor:pointer;' +
+      'font:600 13px/1 system-ui,sans-serif;padding:3px 5px;border-radius:5px;}' +
+      'button:hover{color:var(--sve-accent,#516cdc);background:var(--sve-border,#eee);}' +
+      '</style><div class="wrap">' +
+      '<input class="find" type="search" aria-label="Find in this conversation" placeholder="Find in chat…">' +
+      '<span class="count" aria-live="polite">no matches</span>' +
+      '<button class="prev" title="Previous match" aria-label="Previous match">↑</button>' +
+      '<button class="next" title="Next match" aria-label="Next match">↓</button>' +
+      '<button class="close" title="Close search" aria-label="Close search">✕</button></div>';
+    const input = shadow.querySelector('.find');
+    input.addEventListener('input', () => {
+      window.clearTimeout(searchTimer);
+      searchTimer = window.setTimeout(runSearch, 180);
+    });
+    input.addEventListener('keydown', e => {
+      if (e.key === 'Enter') { e.preventDefault(); stepHit(e.shiftKey ? -1 : 1); }
+      else if (e.key === 'Escape') { e.preventDefault(); toggleSearch(false); }
+    });
+    shadow.querySelector('.next').addEventListener('click', () => stepHit(1));
+    shadow.querySelector('.prev').addEventListener('click', () => stepHit(-1));
+    shadow.querySelector('.close').addEventListener('click', () => toggleSearch(false));
+    document.body.appendChild(searchHost);
+    searchOpen = true;
+    input.focus();
+  }
+
+  function clearSearchForNewChat() {
+    if (searchOpen) toggleSearch(false);
+  }
   function readTurns() {
     const els = [...document.querySelectorAll(TURN_SEL)]
       .filter(el => !el.parentElement || !el.parentElement.closest(TURN_SEL));
@@ -878,6 +1031,7 @@
      * have run yet, and the reader sees the rail the moment the jump lands */
     updateCurrentMark();
     updatePill();
+    showHud();
   }
 
   /* the return chip: put the reader back where they were reading before the
@@ -891,6 +1045,7 @@
     lastUserIntent = Date.now();
     updateCurrentMark();
     updatePill();
+    showHud();
   }
 
   /* ---- the scroll pill: top, bottom, and the way back ---- */
@@ -958,6 +1113,7 @@
     heldTop = null;
     updateCurrentMark();
     updatePill();
+    showHud();
   }
 
   function updatePill() {
@@ -1057,6 +1213,26 @@
     .mark[aria-current="true"]::before { width: 18px; background: var(--sve-accent, #516cdc); opacity: 1; }
     .mark[aria-pressed="true"]::before { height: 3px; background: var(--sve-accent, #516cdc); opacity: 1; }
     .mark:focus-visible { outline: 2px solid var(--sve-accent, #516cdc); outline-offset: 0; }
+    .preview {
+      position: absolute; right: calc(100% + 8px); top: 50%; transform: translateY(-50%);
+      width: 264px; max-height: 220px; overflow: hidden; box-sizing: border-box;
+      padding: 9px 11px; border: 1px solid var(--sve-border, #ddd); border-radius: 10px;
+      background: var(--sve-card, #fff); box-shadow: 0 10px 32px rgba(0,0,0,.26);
+      color: var(--sve-text, #111); font-size: 12px; line-height: 1.45; pointer-events: none;
+      white-space: normal; word-break: break-word; z-index: 2;
+    }
+    .preview[hidden] { display: none; }
+    .preview .who { display: block; font-size: 10px; letter-spacing: .06em; text-transform: uppercase;
+      opacity: .55; margin-bottom: 4px; }
+    .preview .ans { display: block; margin-top: 6px; padding-top: 6px; border-top: 1px solid var(--sve-border, #eee);
+      opacity: .7; display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+    .hud {
+      position: absolute; right: 0; top: -34px; padding: 3px 8px; border-radius: 8px;
+      background: var(--sve-card, #fff); border: 1px solid var(--sve-border, #ddd);
+      color: var(--sve-muted, #666); font: 600 11px/1 system-ui, sans-serif;
+      opacity: 0; transform: translateY(3px); transition: opacity .16s, transform .16s; pointer-events: none;
+    }
+    .hud.on { opacity: 1; transform: translateY(0); }
     .open {
       position: absolute; left: 50%; top: calc(100% + 6px); transform: translateX(-50%);
       width: 18px; height: 18px;
@@ -1071,6 +1247,38 @@
     if (railHost) { railHost.remove(); railHost = null; }
   }
 
+  /* hovering or focusing a dash peeks the whole prompt and the opening of
+   * its answer — the native title tooltip is slow and truncates, and the
+   * reader should not have to click to know which dash is which */
+  let hudTimer = 0;
+  function showPreview(i) {
+    if (!railHost || !railHost.shadowRoot) return;
+    const card = railHost.shadowRoot.querySelector('.preview');
+    const turn = railTurns[i];
+    if (!card || !turn) return;
+    const answer = turnsCache[turn.index + 1];
+    const prompt = turnLabel(turn.el).slice(0, 300);
+    const ans = answer && answer.role === 'resp' ? turnLabel(answer.el).slice(0, 180) : '';
+    card.innerHTML = '<span class="who">Prompt ' + (i + 1) + ' of ' + railTurns.length + '</span>' +
+      escapeHtml(prompt) + (ans ? '<span class="ans">' + escapeHtml(ans) + '</span>' : '');
+    card.hidden = false;
+  }
+  function hidePreview() {
+    if (railHost && railHost.shadowRoot) {
+      const card = railHost.shadowRoot.querySelector('.preview');
+      if (card) card.hidden = true;
+    }
+  }
+  function showHud() {
+    if (!railHost || !railHost.shadowRoot || !railTurns.length) return;
+    const hud = railHost.shadowRoot.querySelector('.hud');
+    if (!hud) return;
+    hud.textContent = (currentRailIndex() + 1) + '/' + railTurns.length;
+    hud.classList.add('on');
+    window.clearTimeout(hudTimer);
+    hudTimer = window.setTimeout(() => hud.classList.remove('on'), 1400);
+  }
+
   function ensureRail() {
     if (!settings.showRail) return removeRail();
     if (railHost) return;
@@ -1082,7 +1290,8 @@
     const shadow = railHost.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' + RAIL_STYLE + '</style>' +
       '<div class="wrap"><div class="strip" role="list" aria-label="Prompts"></div>' +
-      '<button class="open" type="button" title="Conversation outline (Alt+Shift+O)">≡</button></div>';
+        '<div class="preview" hidden></div><div class="hud" aria-live="polite"></div>' +
+        '<button class="open" type="button" title="Conversation outline (Alt+Shift+O)">≡</button></div>';
 
     const strip = shadow.querySelector('.strip');
     const openBtn = shadow.querySelector('.open');
@@ -1147,6 +1356,13 @@
     }).join('');
 
     strip.style.setProperty('--dash-h', dashH);
+    hidePreview();
+    strip.querySelectorAll('.mark').forEach((m, i) => {
+      m.addEventListener('mouseenter', () => showPreview(i));
+      m.addEventListener('focus', () => showPreview(i));
+      m.addEventListener('mouseleave', hidePreview);
+      m.addEventListener('blur', hidePreview);
+    });
     updateCurrentMark();
   }
 
@@ -1199,13 +1415,32 @@
     outlineHost.style.cssText = 'position:fixed;right:34px;top:56px;z-index:2147482000;display:none;';
     const shadow = outlineHost.attachShadow({ mode: 'open' });
     shadow.innerHTML = '<style>' + OUTLINE_STYLE + '</style>' +
-      '<div class="wrap" role="dialog" aria-label="Conversation outline">' +
+      '<div class="wrap" role="dialog" aria-modal="true" aria-label="Conversation outline">' +
         '<div class="head"><b>Outline</b><button type="button" class="close" title="Close">✕</button></div>' +
         '<input class="search" type="search" placeholder="Filter this conversation…" aria-label="Filter">' +
         '<div class="list"></div>' +
       '</div>';
 
     shadow.querySelector('.close').addEventListener('click', () => toggleOutline(false));
+    /* arrows move between rows; Tab stays in the panel while it is open */
+    shadow.addEventListener('keydown', e => {
+      if (e.key !== 'ArrowDown' && e.key !== 'ArrowUp' && e.key !== 'Tab') return;
+      const focusable = [...shadow.querySelectorAll('button, input')].filter(el => el.offsetParent !== null);
+      if (!focusable.length) return;
+      const at = focusable.indexOf(e.target);
+      if (e.key === 'Tab') {
+        e.preventDefault();
+        const next = e.shiftKey ? (at <= 0 ? focusable.length - 1 : at - 1) : (at + 1) % focusable.length;
+        focusable[next].focus();
+      } else {
+        const rows = focusable.filter(el => el.classList.contains('row'));
+        if (!rows.length) return;
+        e.preventDefault();
+        const rowAt = rows.indexOf(e.target);
+        const next = e.key === 'ArrowDown' ? Math.min(rows.length - 1, rowAt + 1) : Math.max(0, rowAt - 1);
+        rows[next].focus();
+      }
+    });
     const search = shadow.querySelector('.search');
     search.addEventListener('input', () => {
       const q = search.value.trim().toLowerCase();
@@ -1309,6 +1544,7 @@
     if (chat !== (turnsCache._chat || '')) {
       /* navigating to another chat: last chat's highlights are meaningless */
       document.querySelectorAll('.sve-starred').forEach(el => el.classList.remove('sve-starred'));
+      clearSearchForNewChat();
     }
     turnsCache = turns;
     railTurns = turns.filter(t => t.role === 'user');
@@ -1367,6 +1603,12 @@
       toggleOutline();
       return;
     }
+    if (e.ctrlKey && e.shiftKey && (e.key === 'f' || e.key === 'F')) {
+      e.preventDefault();
+      toggleSearch();
+      return;
+    }
+    if (e.key === 'Escape' && searchOpen) { e.preventDefault(); toggleSearch(false); return; }
     if (e.key === 'Escape' && outlineOpen) { e.preventDefault(); toggleOutline(false); return; }
     if (e.ctrlKey || e.metaKey || e.altKey) return;
     if (!railTurns.length) return;

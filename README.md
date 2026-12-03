@@ -55,6 +55,13 @@ If nothing changes: reload the tab again (`Ctrl+R`) and confirm the extension ca
   when it lands), so scrolling up to re-read pulls you back down. This optional switch holds
   your position instead. The scroll pill adds ↑/↓ buttons and a **← Back** chip after any
   jump; `’` `’` (two apostrophes) does the same from the keyboard.
+- **Find in this chat** — `Ctrl`+`Shift`+`F` opens a search box over the whole thread: a match
+  count, `Enter`/`Shift`+`Enter` to step through hits, and `Esc` to close. Matches are CSS
+  Custom Highlights over ranges in the app's own text, so no answer is rewritten and a
+  streaming response is never disturbed.
+- **Rail preview and position** — hover a dash to peek the whole prompt and the opening of its
+  answer; any jump briefly shows `3/5` for where you are. The outline is a keyboard dialog:
+  arrows move between entries, `Tab` stays inside, `Esc` closes.
 - **Conversation outline** — `Alt`+`Shift`+`O` (or the rail's list button) opens a panel listing
   every prompt with the headings under its answer; click to jump, type to filter. Bookmarks
   from the rail appear here too, and in the popup under **Navigation → Bookmarks** with Jump and
@@ -249,6 +256,7 @@ then reconciled with `chrome.storage.sync`. A `MutationObserver` re-asserts the
 | Viewports 480 / 768 / 1100 / 1536px | floating button never covers the send button |
 | Settings page, profile menu, Token Factory modal | themed, worst 6.15:1 |
 | Appearance setting in the app | **none exists** — this extension is the only mechanism |
+| Finding a phrase in a long thread | Ctrl+Shift+F found 84 matches live on a 10-prompt chat, Enter stepped to 2/84, Esc cleared them; the transcript DOM was unchanged |
 | Keeping your place in a streaming chat | reader scrolls up mid-answer, stays at scrollTop 1866 while the thread grows to 4787; ↑/↓ and the return chip land where expected |
 | Em dashes in a completed chat | answers read as commas on a 5-prompt thread; colon, space and off all switch live through the popup; the Python comment `# fast — each n is computed only once` keeps its dash in every mode, the inline chip `--remote-debugging-port` keeps its ASCII hyphens, and the Markdown export (clipboard + `.md`) carries the model's own dash with the reader view back on commas immediately |
 | Long-thread navigation on a completed chat | 5 prompts → 5 dashes, evenly stacked (step 32px, centre offset 0.1px, every dash on screen), the current dash follows the reading position, `gg` lands the first prompt (scrollTop 10) and `G`/`j`/`k` step prompts once the composer is blurred, a 900ms hold turns the last dash into a 3px accent bar and stars the turn, a plain click jumps, and the outline lists all 5 prompts with the two headings under the memoisation answer |

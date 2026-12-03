@@ -193,6 +193,26 @@ check('the scroll pill and the hold are settings, off and on by default',
 check('the hold only acts while the stream is live',
   /function streamIsLive/.test(contentJs) && /lastChangeAt/.test(contentJs));
 
+/* Find in chat (M23): CSS Custom Highlights, not DOM rewriting. The em-dash
+ * sweep keys its records by text node, so marking matches with <mark> would
+ * corrupt both the sweep and any streamed answer. */
+/* The rail, finished (M24): peek the prompt on hover, show the position
+ * after a jump, and make the outline a real keyboard dialog. */
+check('a rail dash peeks its prompt and its answer opening',
+  /class=\"preview\"/.test(contentJs) && /function showPreview/.test(contentJs)
+  && /mouseenter/.test(contentJs));
+check('navigation shows the position HUD',
+  /class=\"hud\"/.test(contentJs) && /function showHud/.test(contentJs) && /showHud\(\);/.test(contentJs));
+check('the outline is a modal dialog with arrow navigation and a focus trap',
+  /aria-modal=\"true\"/.test(contentJs) && /ArrowDown/.test(contentJs) && /e\.key === 'Tab'/.test(contentJs));
+
+check('find in chat marks matches without touching the transcript DOM',
+  /CSS\.highlights\.set\(HIT_ALL/.test(contentJs) && /new Highlight/.test(contentJs)
+  && /document\.createTreeWalker/.test(contentJs) && !/createElement\('mark'\)/.test(contentJs));
+check('find in chat opens with Ctrl+Shift+F and closes on Escape',
+  /e\.ctrlKey && e\.shiftKey/.test(contentJs) && /function toggleSearch/.test(contentJs)
+  && /searchOpen/.test(contentJs));
+
 check('the em-dash modes are also in the popup defaults',
   /emdash: 'comma'/.test(popupJs) && popupHtml.includes('id="emdash"'));
 check('the fixture carries the em and en dashes the sweep must handle',

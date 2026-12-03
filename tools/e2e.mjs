@@ -944,18 +944,23 @@ try {
    * out from under the test before the hold is armed */
   await popupEval(`(() => { chrome.storage.sync.set({ holdScroll: true }); return 'set'; })()`);
   await sleep(600);
-  const holding = await setScroll(400);
   await startFakeStream();
-  /* the fixture tab is backgrounded: the nav debounce is a throttled timer,
-   * so give it two ticks to observe the stream and arm the hold before the
-   * app-style pin is written */
-  await sleep(2600);
+  await sleep(800);
+  /* the reader scrolls up mid-stream and turns the wheel: that is the arm
+   * path, synchronous, so a throttled background timer cannot lose it */
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const s = document.querySelector('.chat-scrollbar-overlay'); s.scrollTop = 400; s.dispatchEvent(new WheelEvent('wheel', { bubbles: true, cancelable: true, deltaY: -120 })); return 'ok'; })()`, returnByValue: true });
+  const holding = await pillState();
+  await sleep(700);
 
   await pinToBottom();
 
-  await sleep(600);
-  await sleep(1200);
-  const stillReading = await pillState();
+  /* a background tab throttles the hold poll, so wait for the position to
+   * come back rather than assuming it happened inside one fixed sleep */
+  let stillReading = await pillState();
+  for (let n = 0; n < 20 && Math.abs(stillReading.scrollTop - 400) >= 64; n++) {
+    await sleep(400);
+    stillReading = await pillState();
+  }
   expect('with the hold on, the reader keeps their place while the answer streams',
     Math.abs(stillReading.scrollTop - 400) < 64, stillReading);
   await stopFakeStream();
@@ -966,6 +971,117 @@ try {
   await rpc(ws, 'Page.reload', { ignoreCache: true });
   await waitState(ws, s => s.theme && s.fab, 20000);
   await sleep(600);
+
+  /* 3g. Find in the conversation (M23). Ctrl+F belongs to the browser and
+   * Indus' chat is a scrollable overlay inside the page, so a phrase two
+   * screens up is otherwise unreachable. Matches are CSS Custom Highlights
+   * over Ranges in the app's own text: no node is wrapped or rewritten, so
+   * the em-dash sweep and a streaming answer are untouched. */
+  const searchState = async () => {
+    await sleep(300);
+    return evalJson(ws, `JSON.stringify((() => {
+      const host = document.getElementById('sve-search-host');
+      const sr = host && host.shadowRoot;
+      const inp = sr && sr.querySelector('.find');
+      const el = document.querySelector('.chat-scrollbar-overlay');
+      return {
+        open: !!host,
+        focused: !!(inp && document.activeElement === host && sr.activeElement === inp),
+        count: sr ? sr.querySelector('.count').textContent : null,
+        hasAll: typeof CSS !== 'undefined' && !!CSS.highlights && CSS.highlights.has('sve-find-all'),
+        hasNow: typeof CSS !== 'undefined' && !!CSS.highlights && CSS.highlights.has('sve-find-current'),
+        scrollTop: el ? Math.round(el.scrollTop) : null,
+        transcriptNodes: document.querySelectorAll('[data-turn-block] *, [data-indus-user-anchor] *').length,
+      };
+    })())`);
+  };
+
+  const beforeSearch = await searchState();
+  await pressKey('f', 70, 2 | 8);
+  const opened = await searchState();
+  expect('Ctrl+Shift+F opens the in-chat search box', opened.open && opened.focused, opened);
+
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const inp = document.getElementById('sve-search-host').shadowRoot.querySelector('.find'); inp.value = 'hash'; inp.dispatchEvent(new Event('input', { bubbles: true })); return 'ok'; })()`, returnByValue: true });
+  let found = await searchState();
+  for (let n = 0; n < 16 && found.count !== '1/2'; n++) {
+    await sleep(350);
+    found = await searchState();
+  }
+  expect('search finds a phrase in a prompt and an answer', found.count === '1/2', found);
+  expect('matches are CSS highlights, not rewritten nodes', found.hasAll && found.hasNow, found);
+  expect('search leaves the transcript DOM byte-for-byte alone', found.transcriptNodes === beforeSearch.transcriptNodes, { before: beforeSearch.transcriptNodes, after: found.transcriptNodes });
+
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const inp = document.getElementById('sve-search-host').shadowRoot.querySelector('.find'); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Enter', code: 'Enter', keyCode: 13, bubbles: true, cancelable: true })); return 'ok'; })()`, returnByValue: true });
+  await sleep(400);
+  const stepped = await searchState();
+  expect('Enter advances the current match', stepped.count === '2/2' && stepped.hasNow, { count: stepped.count, hasNow: stepped.hasNow });
+
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const inp = document.getElementById('sve-search-host').shadowRoot.querySelector('.find'); inp.value = 'no-such-phrase-anywhere'; inp.dispatchEvent(new Event('input', { bubbles: true })); return 'ok'; })()`, returnByValue: true });
+  let none = await searchState();
+  for (let n = 0; n < 16 && none.count !== 'no matches'; n++) {
+    await sleep(350);
+    none = await searchState();
+  }
+  expect('no matches says so and clears the highlights', none.count === 'no matches' && !none.hasAll, none);
+
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const inp = document.getElementById('sve-search-host').shadowRoot.querySelector('.find'); inp.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', code: 'Escape', keyCode: 27, bubbles: true, cancelable: true })); return 'ok'; })()`, returnByValue: true });
+  await sleep(400);
+  const closed = await searchState();
+  expect('Escape closes search and removes its highlights', !closed.open && !closed.hasAll && !closed.hasNow, closed);
+
+  /* 3h. The rail, finished (M24): hover a dash to peek the prompt, a position
+   * HUD after a jump, and an outline that works from the keyboard. */
+  const railPeek = async () => evalJson(ws, `JSON.stringify((() => {
+    const rail = document.getElementById('sve-rail-host');
+    const sr = rail && rail.shadowRoot;
+    const card = sr && sr.querySelector('.preview');
+    const hud = sr && sr.querySelector('.hud');
+    const marks = sr ? [...sr.querySelectorAll('.mark')] : [];
+    return {
+      hidden: card ? card.hidden : null,
+      text: card ? card.textContent.replace(/\s+/g, ' ').trim().slice(0, 90) : null,
+      hud: hud ? hud.textContent : null,
+      hudOn: hud ? hud.classList.contains('on') : null,
+      marks: marks.length,
+    };
+  })())`);
+
+  /* mouseenter is dispatched directly: Chrome suspends :hover for an occluded
+   * test window, but the listener itself must still work */
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const m = document.getElementById('sve-rail-host').shadowRoot.querySelector('.mark'); m.dispatchEvent(new MouseEvent('mouseenter')); return 'ok'; })()`, returnByValue: true });
+  const peeked = await railPeek();
+  expect('hovering a dash peeks the full prompt and its answer', !peeked.hidden && /Prompt 1 of/.test(peeked.text), peeked);
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const m = document.getElementById('sve-rail-host').shadowRoot.querySelector('.mark'); m.dispatchEvent(new MouseEvent('mouseleave')); return 'ok'; })()`, returnByValue: true });
+  expect('leaving a dash hides the preview', (await railPeek()).hidden);
+
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { document.getElementById('sve-rail-host').shadowRoot.querySelectorAll('.mark')[1].click(); return 'ok'; })()`, returnByValue: true });
+  await sleep(400);
+  const hud = await railPeek();
+  expect('a jump shows the reading position in the HUD', hud.hudOn && /^\d+\/\d+$/.test(hud.hud), hud);
+
+  /* outline a11y: a real modal dialog, arrow keys between rows, Tab trapped */
+  await pressKey('o', 79, 1 | 8);
+  await sleep(400);
+  const dialog = await evalJson(ws, `JSON.stringify((() => {
+    const o = document.getElementById('sve-outline-host');
+    const wrap = o && o.shadowRoot.querySelector('.wrap');
+    return {
+      open: !!(o && getComputedStyle(o).display !== 'none'),
+      role: wrap && wrap.getAttribute('role'),
+      modal: wrap && wrap.getAttribute('aria-modal'),
+      rows: o ? o.shadowRoot.querySelectorAll('.row').length : 0,
+    };
+  })())`);
+  expect('the outline is a modal dialog', dialog.open && dialog.role === 'dialog' && dialog.modal === 'true', dialog);
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { const o = document.getElementById('sve-outline-host'); o.shadowRoot.querySelector('.close').focus(); o.shadowRoot.querySelector('.close').dispatchEvent(new KeyboardEvent('keydown', { key: 'ArrowDown', bubbles: true, cancelable: true })); return 'ok'; })()`, returnByValue: true });
+  const arrowed = await evalJson(ws, `JSON.stringify((() => {
+    const o = document.getElementById('sve-outline-host');
+    const a = o.shadowRoot.activeElement;
+    return { cls: a && a.className, rows: o.shadowRoot.querySelectorAll('.row').length };
+  })())`);
+  expect('ArrowDown moves focus into the outline rows', /row/.test(arrowed.cls || ''), arrowed);
+  await rpc(ws, 'Runtime.evaluate', { expression: `(() => { document.dispatchEvent(new KeyboardEvent('keydown', { key: 'Escape', bubbles: true, cancelable: true })); return 'ok'; })()`, returnByValue: true });
+  await sleep(300);
 
   /* 3f. Composer — drafts, snippets, quote reply, send key.
    *
