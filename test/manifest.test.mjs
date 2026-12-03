@@ -167,6 +167,9 @@ check('the fixture scrolls inside an overlay, like the app',
 check('the em-dash reading mode is a four-way setting',
   /EMDASH_MODES = \['off', 'comma', 'colon', 'space'\]/.test(contentJs)
   && /function normEmDash/.test(contentJs));
+check('an ASCII hyphen is a compound hyphen, not a dash',
+  contentJs.includes("const DASH_CHAR = /[\\u2013\\u2014\\u2015]/;")
+  && !/DASH_CHAR = \/\[-/.test(contentJs));
 check('the sweep skips code, the composer and the reader\'s prompts',
   /DASH_SKIP_SELECTOR = 'pre, code/.test(contentJs)
   && /data-indus-user-anchor/.test(contentJs));

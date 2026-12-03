@@ -1064,6 +1064,7 @@ try {
         reply: find('short reply'),
         heading: find('the fast case'),
         range: find('2021'),
+        hyphens: find('ASCII hyphens'),
         opener: find('opens a line'),
         prompt: prompt ? prompt.textContent.trim() : null,
         inline: inline ? inline.textContent : null,
@@ -1075,6 +1076,8 @@ try {
   const dash = await dashState();
   expect('the em dash in an answer becomes a comma',
     dash.reply === 'Understood, a short reply it is. What would you like to do next?', dash.reply);
+  expect('ASCII hyphens are not dashes — they are left alone',
+    dash.hyphens === 'ASCII hyphens stay put: right-to-left text, a 44-character limit, read-only mode.', dash.hyphens);
   expect('a dash inside a heading is rewritten too',
     dash.heading === 'Caching, the fast case', dash.heading);
   expect('the reader\'s own prompt is left alone',
